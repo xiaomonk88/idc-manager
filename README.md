@@ -18,44 +18,27 @@
 
 ---
 
-## 一、Linux / VPS 一键 Docker 安装部署（推荐）
+## 一、Linux / VPS 一键交互式 Docker 安装 / 升级 / 多开（推荐）
 
-无需提前安装 Git 或 Python（若服务器尚未安装 Docker，脚本会自动安装 Docker 与 Compose 插件并启动服务）：
-
-### 1. 交互式一键安装（可自定义端口与管理员密码）
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh)
-```
-
-### 2. 全自动静默安装（自动生成随机强密码并在终端输出）
+无需提前安装 Git 或 Python（若未安装 Docker 会自动安装）。直接执行下面任意一条命令即可进入**交互式向导**：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh | bash
 ```
 
-也可以通过环境变量指定端口与初始管理员账号密码：
+### 交互式运行效果：
 
-```bash
-PORT=8157 ADMIN_USERNAME=admin ADMIN_PASSWORD=YourStrongPassword123 \
-  bash <(curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh)
-```
+1. **在旧版安装目录内执行**：自动识别现有数据库，询问 `[1] 原地平滑升级当前实例（默认）` 或 `[2] 新建独立实例`；直接按回车即可无损升级并保留原端口、原密码与全部数据。
+2. **部署新实例（或同机部署第 2 份、第 3 份）**：依次提示输入以下信息，**任何一项不输入直接按回车，都会自动生成不冲突的随机值**：
+   - **实例名称/容器名**（回车默认随机如 `idc-k8m2`，避免同机多开容器重名）
+   - **安装与数据目录**（回车默认 `/opt/<实例名>`）
+   - **对外访问端口**（回车默认随机挑选未被占用的空闲端口，手输时自动检测占用）
+   - **初始管理员账号**（回车默认随机如 `admin_x7p4`）
+   - **初始管理员密码**（回车默认随机 12 位强密码）
 
-### 3. 同机多开（同一台服务器部署第 2 份或多份独立实例）
+### 日常管理命令
 
-只需通过 `INSTALL_DIR` 和 `PORT` 指定**新的目录和端口**即可，脚本会自动隔离数据目录、容器名称与管理命令，与第 1 份完全互不影响：
-
-```bash
-INSTALL_DIR=/opt/idc-manager-2 PORT=8158 ADMIN_USERNAME=admin ADMIN_PASSWORD=你的密码 \
-  bash <(curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh)
-```
-
-- 第 1 份管理命令：`idc-manager update / status / logs / restart`
-- 第 2 份管理命令：`idc-manager-2 update / status / logs / restart`
-
-### 4. 日常管理命令
-
-安装完成后，可在服务器任意位置使用 `idc-manager` 命令管理服务：
+每个实例都会自动注册同名管理命令（例如单实例默认升级为 `idc-manager`，第 2 个实例若叫 `idc-k8m2` 则命令为 `idc-k8m2`）：
 
 ```bash
 idc-manager update      # 拉取最新镜像并平滑升级（完整保留数据）
@@ -63,7 +46,7 @@ idc-manager status      # 查看容器运行状态
 idc-manager logs        # 查看实时运行日志
 idc-manager restart     # 重启服务
 idc-manager stop        # 停止服务
-idc-manager uninstall   # 卸载容器（默认保留 /opt/idc-manager/data 数据目录）
+idc-manager uninstall   # 卸载容器（默认保留 data 数据目录）
 ```
 
 ---

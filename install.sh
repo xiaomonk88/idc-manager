@@ -4,7 +4,6 @@ set -euo pipefail
 REPO_OWNER="xiaomonk88"
 REPO_NAME="idc-manager"
 IMAGE="ghcr.io/${REPO_OWNER}/${REPO_NAME}:latest"
-RAW_BASE="https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main"
 TARBALL_URL="https://codeload.github.com/${REPO_OWNER}/${REPO_NAME}/tar.gz/refs/heads/main"
 
 GREEN='\033[0;32m'
@@ -28,33 +27,45 @@ else
   SUDO=""
 fi
 
-# 自动识别当前目录是否已有旧版 Docker 部署（含 data/pinche.db 或旧版 docker-compose.yml）
-if [ -z "${INSTALL_DIR:-}" ]; then
-  if [ -f "$(pwd)/data/pinche.db" ] || { [ -f "$(pwd)/docker-compose.yml" ] && grep -qE "idc-manager|pinche" "$(pwd)/docker-compose.yml" 2>/dev/null; }; then
-    INSTALL_DIR="$(pwd)"
-    IN_PLACE_UPGRADE=1
-  else
-    INSTALL_DIR="/opt/idc-manager"
-    IN_PLACE_UPGRADE=0
-  fi
-else
-  # 转为绝对路径，方便生成独立实例名
-  $SUDO mkdir -p "${INSTALL_DIR}"
-  INSTALL_DIR="$(cd "${INSTALL_DIR}" && pwd)"
-  IN_PLACE_UPGRADE=0
+# 即使通过 curl | bash 管道运行，只要存在终端 /dev/tty 也自动开启交互式输入
+HAS_TTY=0
+if [ "${NONINTERACTIVE:-0}" != "1" ] && (: </dev/tty) 2>/dev/null; then
+  HAS_TTY=1
 fi
 
-# 根据目录名推导默认容器名与管理命令名（支持同机多实例互不冲突）
-DIR_SLUG="$(basename "${INSTALL_DIR}" | tr -cd 'a-zA-Z0-9_-')"
-if [ "${INSTALL_DIR}" = "/opt/idc-manager" ] || [ -z "${DIR_SLUG}" ] || [ "${DIR_SLUG}" = "idc" ]; then
-  DEFAULT_CONTAINER_NAME="idc-manager"
-else
-  DEFAULT_CONTAINER_NAME="${DIR_SLUG}"
-fi
+prompt_input() {
+  local prompt_text="$1"
+  local default_val="$2"
+  local reply=""
+  if [ "${HAS_TTY}" -eq 1 ]; then
+    read -r -p "${prompt_text}" reply </dev/tty || reply=""
+  fi
+  reply="$(printf '%s' "${reply}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  if [ -z "${reply}" ]; then
+    printf '%s' "${default_val}"
+  else
+    printf '%s' "${reply}"
+  fi
+}
 
 random_str() {
-  local len="${1:-16}"
-  tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${len}" || openssl rand -hex "$((len / 2))"
+  local len="${1:-12}"
+  local out=""
+  out="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "${len}" || true)"
+  if [ "${#out}" -lt "${len}" ]; then
+    out="$(openssl rand -base64 48 | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c "${len}")"
+  fi
+  printf '%s' "${out}"
+}
+
+random_lower() {
+  local len="${1:-4}"
+  local out=""
+  out="$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c "${len}" || true)"
+  if [ "${#out}" -lt "${len}" ]; then
+    out="$(openssl rand -hex "${len}" | head -c "${len}")"
+  fi
+  printf '%s' "${out}"
 }
 
 port_in_use() {
@@ -68,12 +79,37 @@ port_in_use() {
   fi
 }
 
-next_free_port() {
-  local p="${1:-8157}"
-  while port_in_use "${p}"; do
-    p=$((p + 1))
+random_free_port() {
+  local p
+  for _ in $(seq 1 60); do
+    p=$(( (RANDOM % 50000) + 10000 ))
+    if ! port_in_use "${p}"; then
+      printf '%s' "${p}"
+      return
+    fi
   done
-  echo "${p}"
+  printf '%s' "28157"
+}
+
+container_exists() {
+  local cname="$1"
+  if command -v docker >/dev/null 2>&1; then
+    $SUDO docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "${cname}"
+  else
+    return 1
+  fi
+}
+
+unique_random_instance() {
+  local candidate
+  for _ in $(seq 1 30); do
+    candidate="idc-$(random_lower 4)"
+    if [ ! -e "/opt/${candidate}" ] && [ ! -e "/usr/local/bin/${candidate}" ] && ! container_exists "${candidate}"; then
+      printf '%s' "${candidate}"
+      return
+    fi
+  done
+  printf 'idc-%s' "$(random_lower 6)"
 }
 
 ensure_docker() {
@@ -156,87 +192,130 @@ EOF
 
 main() {
   echo -e "${CYAN}================================================${NC}"
-  echo -e "${CYAN}     Pinche / IDC 管理面板 一键安装/升级脚本     ${NC}"
+  echo -e "${CYAN}     Pinche / IDC 管理面板 交互式安装/升级脚本  ${NC}"
   echo -e "${CYAN}================================================${NC}"
 
   ensure_docker
-  $SUDO mkdir -p "${INSTALL_DIR}/data"
 
-  HAS_EXISTING_DB=0
-  if [ -f "${INSTALL_DIR}/data/pinche.db" ]; then
-    HAS_EXISTING_DB=1
-    BAK_NAME="pinche.db.bak_$(date +%Y%m%d_%H%M%S)"
-    $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/${BAK_NAME}"
-    $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/pinche.db.bak"
-    ok "检测到现有数据库，已自动创建升级前备份: ${INSTALL_DIR}/data/${BAK_NAME}"
+  MODE="new"
+  CUR_DIR="$(pwd)"
+
+  # 若当前目录下已有部署数据且未显式指定 INSTALL_DIR，询问是原地升级还是新开一套独立实例
+  if [ -z "${INSTALL_DIR:-}" ] && { [ -f "${CUR_DIR}/data/pinche.db" ] || { [ -f "${CUR_DIR}/docker-compose.yml" ] && grep -qE "idc-manager|pinche" "${CUR_DIR}/docker-compose.yml" 2>/dev/null; }; }; then
+    echo ""
+    info "检测到当前目录 (${CUR_DIR}) 已有部署实例："
+    echo "  [1] 原地平滑升级当前实例（保留原有数据库、端口与账号密码）[默认]"
+    echo "  [2] 在本机额外部署一套全新的独立实例（同机多开）"
+    CHOICE="$(prompt_input "请选择操作 [回车默认 1]: " "1")"
+    if [ "${CHOICE}" = "1" ]; then
+      MODE="upgrade"
+      INSTALL_DIR="${CUR_DIR}"
+    fi
   fi
 
-  if [ "${IN_PLACE_UPGRADE}" -eq 1 ]; then
-    info "检测到当前目录旧版部署 (${INSTALL_DIR})，将执行原地平滑升级..."
-  fi
-
-  # 尝试从当前目录旧版 docker-compose.yml 提取原有容器名、端口与 SECRET_KEY
+  IS_NEW_DB_INSTALL=0
   OLD_PORT=""
   OLD_SECRET=""
   OLD_CONTAINER=""
-  if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
-    OLD_PORT="$(sed -nE 's/.*["'\'']?([0-9]+):8000["'\'']?.*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
-    OLD_SECRET="$(sed -nE 's/.*SECRET_KEY=([^"'\''[:space:]]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
-    OLD_CONTAINER="$(sed -nE 's/^[[:space:]]*container_name:[[:space:]]*([^"'\''[:space:]#]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
-    case "${OLD_SECRET}" in *\$\{*) OLD_SECRET="" ;; esac
-    case "${OLD_CONTAINER}" in *\$\{*) OLD_CONTAINER="" ;; esac
-  fi
 
-  ENV_FILE="${INSTALL_DIR}/.env"
-  IS_NEW_DB_INSTALL=0
+  if [ "${MODE}" = "upgrade" ]; then
+    $SUDO mkdir -p "${INSTALL_DIR}/data"
+    if [ -f "${INSTALL_DIR}/data/pinche.db" ]; then
+      BAK_NAME="pinche.db.bak_$(date +%Y%m%d_%H%M%S)"
+      $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/${BAK_NAME}"
+      $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/pinche.db.bak"
+      ok "已自动备份现有数据库: ${INSTALL_DIR}/data/${BAK_NAME}"
+    fi
 
-  if [ -f "${ENV_FILE}" ]; then
-    info "检测到已有配置文件 ${ENV_FILE}，将沿用现有配置。"
-    # shellcheck disable=SC1090
-    source "${ENV_FILE}"
-    CONTAINER_NAME="${CONTAINER_NAME:-${OLD_CONTAINER:-${DEFAULT_CONTAINER_NAME}}}"
+    if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
+      OLD_PORT="$(sed -nE 's/.*["'\'']?([0-9]+):8000["'\'']?.*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+      OLD_SECRET="$(sed -nE 's/.*SECRET_KEY=([^"'\''[:space:]]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+      OLD_CONTAINER="$(sed -nE 's/^[[:space:]]*container_name:[[:space:]]*([^"'\''[:space:]#]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+      case "${OLD_SECRET}" in *\$\{*) OLD_SECRET="" ;; esac
+      case "${OLD_CONTAINER}" in *\$\{*) OLD_CONTAINER="" ;; esac
+    fi
+
+    ENV_FILE="${INSTALL_DIR}/.env"
+    if [ -f "${ENV_FILE}" ]; then
+      # shellcheck disable=SC1090
+      source "${ENV_FILE}"
+    fi
+
+    DIR_SLUG="$(basename "${INSTALL_DIR}" | LC_ALL=C tr -cd 'a-zA-Z0-9_-')"
+    if [ -z "${DIR_SLUG}" ] || [ "${DIR_SLUG}" = "idc" ]; then
+      DIR_SLUG="idc-manager"
+    fi
+
+    CONTAINER_NAME="${CONTAINER_NAME:-${OLD_CONTAINER:-${DIR_SLUG}}}"
+    PORT="${PORT:-${OLD_PORT:-8157}}"
+    ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+    ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
+    SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
+
+    $SUDO tee "${ENV_FILE}" >/dev/null <<EOF
+CONTAINER_NAME=${CONTAINER_NAME}
+PORT=${PORT}
+ADMIN_USERNAME=${ADMIN_USERNAME}
+ADMIN_PASSWORD=${ADMIN_PASSWORD}
+SECRET_KEY=${SECRET_KEY}
+EOF
+    $SUDO chmod 600 "${ENV_FILE}"
   else
-    CONTAINER_NAME="${CONTAINER_NAME:-${OLD_CONTAINER:-${DEFAULT_CONTAINER_NAME}}}"
-    # 若是全新实例且同名容器已被其它目录占用，自动附加后缀避免误删第一份容器
-    if [ "${HAS_EXISTING_DB}" -eq 0 ] && [ ! -f "${INSTALL_DIR}/docker-compose.yml" ]; then
-      if $SUDO docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
-        CONTAINER_NAME="${CONTAINER_NAME}-2"
+    # 全新实例部署：交互式输入，留空回车全部使用随机无冲突默认值
+    echo ""
+    echo -e "${CYAN}请配置新实例参数（直接按回车将自动采用括号内的随机默认值）：${NC}"
+
+    DEF_NAME="${CONTAINER_NAME:-$(unique_random_instance)}"
+    while true; do
+      RAW_NAME="$(prompt_input "1) 实例名称/容器名 [回车默认随机 ${DEF_NAME}]: " "${DEF_NAME}")"
+      CLEAN_NAME="$(printf '%s' "${RAW_NAME}" | LC_ALL=C tr -cd 'a-zA-Z0-9_-')"
+      if [ -z "${CLEAN_NAME}" ]; then
+        warn "名称只能包含字母、数字、下划线或连字符，请重新输入。"
+        continue
       fi
-    fi
+      if container_exists "${CLEAN_NAME}"; then
+        warn "容器名 ${CLEAN_NAME} 已存在，请换一个名称或直接回车使用随机名。"
+        DEF_NAME="$(unique_random_instance)"
+        continue
+      fi
+      CONTAINER_NAME="${CLEAN_NAME}"
+      break
+    done
 
-    SUGGEST_PORT="${PORT:-${OLD_PORT:-8157}}"
-    if [ "${HAS_EXISTING_DB}" -eq 0 ] && [ -z "${PORT:-}" ] && [ -z "${OLD_PORT}" ]; then
-      SUGGEST_PORT="$(next_free_port 8157)"
-    fi
+    DEF_DIR="${INSTALL_DIR:-/opt/${CONTAINER_NAME}}"
+    INSTALL_DIR="$(prompt_input "2) 安装与数据目录   [回车默认 ${DEF_DIR}]: " "${DEF_DIR}")"
+    $SUDO mkdir -p "${INSTALL_DIR}/data"
+    INSTALL_DIR="$(cd "${INSTALL_DIR}" && pwd)"
 
-    DEFAULT_USER="${ADMIN_USERNAME:-admin}"
-    DEFAULT_PASS="${ADMIN_PASSWORD:-}"
+    DEF_PORT="${PORT:-$(random_free_port)}"
+    while true; do
+      INPUT_PORT="$(prompt_input "3) 对外访问端口     [回车默认随机空闲端口 ${DEF_PORT}]: " "${DEF_PORT}")"
+      if ! printf '%s' "${INPUT_PORT}" | grep -qE '^[0-9]+$' || [ "${INPUT_PORT}" -lt 1 ] || [ "${INPUT_PORT}" -gt 65535 ]; then
+        warn "请输入 1 ~ 65535 之间的有效数字端口。"
+        continue
+      fi
+      if port_in_use "${INPUT_PORT}"; then
+        warn "端口 ${INPUT_PORT} 当前已被占用，请换一个端口或直接回车使用新的随机空闲端口。"
+        DEF_PORT="$(random_free_port)"
+        continue
+      fi
+      PORT="${INPUT_PORT}"
+      break
+    done
 
-    if [ "${HAS_EXISTING_DB}" -eq 1 ]; then
-      PORT="${SUGGEST_PORT}"
-      ADMIN_USERNAME="${DEFAULT_USER}"
-      ADMIN_PASSWORD="${DEFAULT_PASS:-admin123}"
-      SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
-    else
+    DEF_USER="${ADMIN_USERNAME:-admin_$(random_lower 4)}"
+    ADMIN_USERNAME="$(prompt_input "4) 初始管理员账号   [回车默认随机 ${DEF_USER}]: " "${DEF_USER}")"
+
+    DEF_PASS="${ADMIN_PASSWORD:-$(random_str 12)}"
+    ADMIN_PASSWORD="$(prompt_input "5) 初始管理员密码   [回车默认随机 ${DEF_PASS}]: " "${DEF_PASS}")"
+
+    SECRET_KEY="${SECRET_KEY:-$(random_str 32)}"
+
+    if [ ! -f "${INSTALL_DIR}/data/pinche.db" ]; then
       IS_NEW_DB_INSTALL=1
-      if [ -t 0 ] && [ -z "${PORT:-}" ] && [ -z "${ADMIN_PASSWORD:-}" ]; then
-        read -r -p "请输入对外访问端口 [默认 ${SUGGEST_PORT}]: " INPUT_PORT
-        PORT="${INPUT_PORT:-${SUGGEST_PORT}}"
-
-        read -r -p "请输入初始管理员用户名 [默认 ${DEFAULT_USER}]: " INPUT_USER
-        ADMIN_USERNAME="${INPUT_USER:-${DEFAULT_USER}}"
-
-        GEN_PASS="$(random_str 12)"
-        read -r -p "请输入初始管理员密码 [回车自动生成随机密码 ${GEN_PASS}]: " INPUT_PASS
-        ADMIN_PASSWORD="${INPUT_PASS:-${GEN_PASS}}"
-      else
-        PORT="${SUGGEST_PORT}"
-        ADMIN_USERNAME="${DEFAULT_USER}"
-        ADMIN_PASSWORD="${DEFAULT_PASS:-$(random_str 12)}"
-      fi
-      SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
     fi
 
+    ENV_FILE="${INSTALL_DIR}/.env"
     $SUDO tee "${ENV_FILE}" >/dev/null <<EOF
 CONTAINER_NAME=${CONTAINER_NAME}
 PORT=${PORT}
@@ -247,24 +326,21 @@ EOF
     $SUDO chmod 600 "${ENV_FILE}"
   fi
 
-  # 确保已有的 .env 中也包含 CONTAINER_NAME
-  if ! grep -q '^CONTAINER_NAME=' "${ENV_FILE}" 2>/dev/null; then
-    echo "CONTAINER_NAME=${CONTAINER_NAME}" | $SUDO tee -a "${ENV_FILE}" >/dev/null
-  fi
-
   cd "${INSTALL_DIR}"
 
-  # 先拉取新镜像，缩短切换停机时间
+  echo ""
   PULL_OK=0
   info "正在拉取最新镜像 ${IMAGE} ..."
   if $SUDO docker pull "${IMAGE}"; then
     PULL_OK=1
   fi
 
-  # 仅停止当前安装目录自身的旧容器（绝不影响同机部署的其它实例）
-  if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
-    $SUDO docker compose down --remove-orphans >/dev/null 2>&1 || true
-    if [ -n "${OLD_CONTAINER}" ] && $SUDO docker ps -a --format '{{.Names}}' | grep -qx "${OLD_CONTAINER}"; then
+  # 若是升级场景，仅清理当前目录对应的旧容器，绝不影响同机其它实例
+  if [ "${MODE}" = "upgrade" ]; then
+    if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
+      $SUDO docker compose down --remove-orphans >/dev/null 2>&1 || true
+    fi
+    if [ -n "${OLD_CONTAINER}" ] && container_exists "${OLD_CONTAINER}"; then
       $SUDO docker rm -f "${OLD_CONTAINER}" >/dev/null 2>&1 || true
     fi
   fi
@@ -275,13 +351,13 @@ services:
     image: ${IMAGE}
     container_name: \${CONTAINER_NAME:-${CONTAINER_NAME}}
     ports:
-      - "\${PORT:-8157}:8000"
+      - "\${PORT}:8000"
     volumes:
       - ./data:/app/data
     environment:
-      - ADMIN_USERNAME=\${ADMIN_USERNAME:-admin}
-      - ADMIN_PASSWORD=\${ADMIN_PASSWORD:-admin123}
-      - SECRET_KEY=\${SECRET_KEY:-}
+      - ADMIN_USERNAME=\${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=\${ADMIN_PASSWORD}
+      - SECRET_KEY=\${SECRET_KEY}
     restart: unless-stopped
 EOF
 
@@ -308,17 +384,17 @@ EOF
   SERVER_IP="$(curl -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo '127.0.0.1')"
 
   echo ""
-  ok "Pinche / IDC 管理面板 (v1.01) 部署/升级成功！"
+  ok "Pinche / IDC 管理面板 (v1.01) 部署完成！"
   echo -e "------------------------------------------------"
-  echo -e " 容器名称: ${CYAN}${CONTAINER_NAME}${NC}"
-  echo -e " 访问地址: ${GREEN}http://${SERVER_IP}:${PORT:-8157}${NC}"
+  echo -e " 实例容器: ${CYAN}${CONTAINER_NAME}${NC}"
+  echo -e " 数据目录: ${INSTALL_DIR}/data"
+  echo -e " 访问地址: ${GREEN}http://${SERVER_IP}:${PORT}${NC}"
   if [ "${IS_NEW_DB_INSTALL}" -eq 1 ]; then
     echo -e " 初始账号: ${GREEN}${ADMIN_USERNAME}${NC}"
     echo -e " 初始密码: ${GREEN}${ADMIN_PASSWORD}${NC}"
   else
-    echo -e " 账号密码: 已完整保留原有数据库中的管理员账号与全部业务数据"
+    echo -e " 账号密码: 已完整保留原有数据库中的管理员账号与全部数据"
   fi
-  echo -e " 数据目录: ${INSTALL_DIR}/data"
   echo -e " 管理命令: ${CYAN}${CLI_CMD} {update|status|logs|restart|stop|uninstall}${NC}"
   echo -e "------------------------------------------------"
 }
