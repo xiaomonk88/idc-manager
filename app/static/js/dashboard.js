@@ -87,7 +87,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 导航切换
     initNavigation();
 
-    // 移动端菜单
+    // 桌面端侧边栏收缩/展开与移动端菜单
+    initSidebarCollapse();
     initMobileMenu();
 
     // 退出登录
@@ -174,6 +175,26 @@ function initNavigation() {
 
 function capitalize(str) {
     return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// ========== 桌面端侧边栏收缩 ==========
+function initSidebarCollapse() {
+    const layout = document.getElementById('appLayout');
+    const toggleBtn = document.getElementById('sidebarToggle');
+    if (!layout || !toggleBtn) return;
+
+    const applyState = (collapsed) => {
+        layout.classList.toggle('sidebar-collapsed', collapsed);
+        toggleBtn.title = collapsed ? '展开侧边栏' : '收起侧边栏';
+    };
+
+    applyState(localStorage.getItem('sidebar_collapsed') === '1');
+
+    toggleBtn.addEventListener('click', () => {
+        const nextCollapsed = !layout.classList.contains('sidebar-collapsed');
+        applyState(nextCollapsed);
+        localStorage.setItem('sidebar_collapsed', nextCollapsed ? '1' : '0');
+    });
 }
 
 // ========== 移动端菜单 ==========
