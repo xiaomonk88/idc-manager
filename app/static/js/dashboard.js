@@ -142,7 +142,7 @@ function initNavigation() {
     const pages = document.querySelectorAll('.page-section');
     const titleMap = {
         'routes': '线路管理',
-        'subscriptions': '拼车管理',
+        'subscriptions': '数据管理',
         'backup': '数据备份',
         'settings': '账户设置'
     };

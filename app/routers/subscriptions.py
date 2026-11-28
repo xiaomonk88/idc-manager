@@ -7,7 +7,7 @@ from app.models import Subscription, Route, Admin
 from app.schemas import BatchDeleteRequest, SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
 from app.auth import get_current_admin
 
-router = APIRouter(prefix="/api/subscriptions", tags=["拼车管理"])
+router = APIRouter(prefix="/api/subscriptions", tags=["数据管理"])
 
 
 @router.get("/", response_model=List[SubscriptionResponse])
