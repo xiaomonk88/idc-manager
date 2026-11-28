@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼车管理面板</title>
     <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.4">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.5">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
 </head>
 <body>
@@ -351,38 +351,40 @@
                 </section>
 
                 <section class="page-section" id="pageSettings">
-                    <div class="settings-card">
-                        <h3>修改用户名</h3>
-                        <form id="formChangeUsername">
-                            <div class="form-group">
-                                <label for="newUsername">新用户名</label>
-                                <input type="text" id="newUsername" placeholder="输入新的用户名" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="usernamePassword">当前密码（验证身份）</label>
-                                <input type="password" id="usernamePassword" placeholder="输入当前密码" required>
-                            </div>
-                            <button type="submit" class="btn btn-primary">保存用户名</button>
-                        </form>
-                    </div>
+                    <div class="settings-grid">
+                        <div class="settings-card">
+                            <h3>修改用户名</h3>
+                            <form id="formChangeUsername">
+                                <div class="form-group">
+                                    <label for="newUsername">新用户名</label>
+                                    <input type="text" id="newUsername" placeholder="输入新的用户名" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="usernamePassword">当前密码（验证身份）</label>
+                                    <input type="password" id="usernamePassword" placeholder="输入当前密码" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary">保存用户名</button>
+                            </form>
+                        </div>
 
-                    <div class="settings-card">
-                        <h3>修改密码</h3>
-                        <form id="formChangePassword">
-                            <div class="form-group">
-                                <label for="oldPassword">当前密码</label>
-                                <input type="password" id="oldPassword" placeholder="输入当前密码" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="newPassword">新密码</label>
-                                <input type="password" id="newPassword" placeholder="输入新密码（至少6位）" required minlength="6">
-                            </div>
-                            <div class="form-group">
-                                <label for="confirmPassword">确认新密码</label>
-                                <input type="password" id="confirmPassword" placeholder="再次输入新密码" required>
-                            </div>
-                            <button type="submit" class="btn btn-primary">保存密码</button>
-                        </form>
+                        <div class="settings-card">
+                            <h3>修改密码</h3>
+                            <form id="formChangePassword">
+                                <div class="form-group">
+                                    <label for="oldPassword">当前密码</label>
+                                    <input type="password" id="oldPassword" placeholder="输入当前密码" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="newPassword">新密码</label>
+                                    <input type="password" id="newPassword" placeholder="输入新密码（至少6位）" required minlength="6">
+                                </div>
+                                <div class="form-group">
+                                    <label for="confirmPassword">确认新密码</label>
+                                    <input type="password" id="confirmPassword" placeholder="再次输入新密码" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary">保存密码</button>
+                            </form>
+                        </div>
                     </div>
                 </section>
             </div>
