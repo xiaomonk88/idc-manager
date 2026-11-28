@@ -171,7 +171,7 @@ function renderRouteTable() {
             <td><span class="id-badge">${r.id}</span></td>
             <td><strong>${esc(r.server_name)}</strong></td>
             <td>${esc(r.carrier)}</td>
-            <td><code style="background:rgba(99,102,241,0.1);padding:2px 8px;border-radius:4px;font-size:12px">${esc(r.ip_address)}</code></td>
+            <td>${esc(r.ip_address || '-')}</td>
             <td>${esc(r.protocol_type || '-')}</td>
             <td>${esc(r.network_type || '-')}</td>
             <td>${esc(r.speed || '-')}</td>

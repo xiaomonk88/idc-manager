@@ -42,7 +42,7 @@ html {
 }
 
 body {
-    font-family: 'Manrope', sans-serif;
+    font-family: 'Manrope', "PingFang SC", "Microsoft YaHei", "微软雅黑", sans-serif;
     background: radial-gradient(circle at 20% -40%, #ffffff 0%, #f3f5f8 55%), var(--bg);
     color: var(--text);
     min-height: calc(100vh / 0.9);
@@ -516,8 +516,8 @@ body {
 }
 
 .id-badge {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
+    font-family: inherit;
+    font-size: 13px;
     color: var(--text-soft);
     font-weight: 600;
 }
@@ -741,9 +741,11 @@ tfoot td {
 }
 
 .link-url {
+    font-family: inherit;
+    font-size: 13px;
     color: #2d5bbf;
     text-decoration: none;
-    max-width: 160px;
+    max-width: 180px;
     display: inline-block;
     overflow: hidden;
     text-overflow: ellipsis;
