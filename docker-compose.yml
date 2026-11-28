@@ -1,7 +1,7 @@
 services:
   idc-manager:
     image: ghcr.io/xiaomonk88/idc-manager:latest
-    container_name: idc-manager
+    container_name: ${CONTAINER_NAME:-idc-manager}
     ports:
       - "${PORT:-8157}:8000"
     volumes:

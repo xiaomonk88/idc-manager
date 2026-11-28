@@ -41,7 +41,19 @@ PORT=8157 ADMIN_USERNAME=admin ADMIN_PASSWORD=YourStrongPassword123 \
   bash <(curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh)
 ```
 
-### 3. 日常管理命令
+### 3. 同机多开（同一台服务器部署第 2 份或多份独立实例）
+
+只需通过 `INSTALL_DIR` 和 `PORT` 指定**新的目录和端口**即可，脚本会自动隔离数据目录、容器名称与管理命令，与第 1 份完全互不影响：
+
+```bash
+INSTALL_DIR=/opt/idc-manager-2 PORT=8158 ADMIN_USERNAME=admin ADMIN_PASSWORD=你的密码 \
+  bash <(curl -fsSL https://raw.githubusercontent.com/xiaomonk88/idc-manager/main/install.sh)
+```
+
+- 第 1 份管理命令：`idc-manager update / status / logs / restart`
+- 第 2 份管理命令：`idc-manager-2 update / status / logs / restart`
+
+### 4. 日常管理命令
 
 安装完成后，可在服务器任意位置使用 `idc-manager` 命令管理服务：
 
