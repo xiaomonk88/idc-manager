@@ -1,0 +1,13 @@
+services:
+  idc-manager:
+    image: ghcr.io/xiaomonk88/idc-manager:latest
+    container_name: idc-manager
+    ports:
+      - "${PORT:-8157}:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+      - SECRET_KEY=${SECRET_KEY:-}
+    restart: unless-stopped

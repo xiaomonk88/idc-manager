@@ -1,0 +1,158 @@
+from typing import List
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session, joinedload
+from app.database import get_db
+from app.models import Subscription, Route, Admin
+from app.schemas import SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
+from app.auth import get_current_admin
+
+router = APIRouter(prefix="/api/subscriptions", tags=["拼车管理"])
+
+
+@router.get("/", response_model=List[SubscriptionResponse])
+def list_subscriptions(
+    status_filter: str = None,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """获取订阅列表，可按状态筛选"""
+    query = db.query(Subscription).options(joinedload(Subscription.route))
+
+    if status_filter:
+        query = query.filter(Subscription.status == status_filter)
+
+    return query.order_by(Subscription.id.desc()).all()
+
+
+@router.post("/", response_model=SubscriptionResponse, status_code=status.HTTP_201_CREATED)
+def create_subscription(
+    sub_data: SubscriptionCreate,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """创建订阅"""
+    # 验证线路是否存在
+    route = db.query(Route).filter(Route.id == sub_data.route_id).first()
+    if not route:
+        raise HTTPException(status_code=404, detail="所选线路不存在")
+
+    sub = Subscription(**sub_data.model_dump())
+    if sub.status == "已取消":
+        sub.cancelled_at = datetime.utcnow()
+    db.add(sub)
+    db.commit()
+    db.refresh(sub)
+
+    # 重新加载关联数据
+    db.refresh(sub)
+    sub = db.query(Subscription).options(
+        joinedload(Subscription.route)
+    ).filter(Subscription.id == sub.id).first()
+    return sub
+
+
+@router.get("/{sub_id}", response_model=SubscriptionResponse)
+def get_subscription(
+    sub_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """获取单条订阅"""
+    sub = db.query(Subscription).options(
+        joinedload(Subscription.route)
+    ).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+    return sub
+
+
+@router.put("/{sub_id}", response_model=SubscriptionResponse)
+def update_subscription(
+    sub_id: int,
+    sub_data: SubscriptionUpdate,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """更新订阅"""
+    sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+
+    update_dict = sub_data.model_dump(exclude_unset=True)
+
+    # 如果更新了 route_id，验证线路是否存在
+    if "route_id" in update_dict:
+        route = db.query(Route).filter(Route.id == update_dict["route_id"]).first()
+        if not route:
+            raise HTTPException(status_code=404, detail="所选线路不存在")
+
+    # 状态发生变化时维护取消时刻（已取消列表按它倒序展示）
+    if "status" in update_dict:
+        new_status = update_dict["status"]
+        if new_status == "已取消":
+            if sub.status != "已取消":
+                sub.cancelled_at = datetime.utcnow()
+        else:
+            sub.cancelled_at = None
+
+    for key, value in update_dict.items():
+        setattr(sub, key, value)
+
+    db.commit()
+    db.refresh(sub)
+
+    sub = db.query(Subscription).options(
+        joinedload(Subscription.route)
+    ).filter(Subscription.id == sub.id).first()
+    return sub
+
+
+@router.delete("/{sub_id}")
+def delete_subscription(
+    sub_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """删除订阅"""
+    sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+
+    db.delete(sub)
+    db.commit()
+    return {"message": "订阅已删除"}
+
+
+@router.post("/{sub_id}/cancel")
+def cancel_subscription(
+    sub_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """取消订阅"""
+    sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+    # 只在状态真正发生变化时记录取消时刻，避免重复调用把时间刷新
+    if sub.status != "已取消":
+        sub.cancelled_at = datetime.utcnow()
+        sub.status = "已取消"
+        db.commit()
+    return {"message": "订阅已取消"}
+
+
+@router.post("/{sub_id}/restore")
+def restore_subscription(
+    sub_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """恢复订阅"""
+    sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+    sub.status = "正常"
+    sub.cancelled_at = None
+    db.commit()
+    return {"message": "订阅已恢复"}

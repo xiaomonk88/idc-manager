@@ -1,0 +1,90 @@
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.models import Route, Admin, Subscription
+from app.schemas import RouteCreate, RouteUpdate, RouteResponse
+from app.auth import get_current_admin
+
+router = APIRouter(prefix="/api/routes", tags=["线路管理"])
+
+
+@router.get("/", response_model=List[RouteResponse])
+def list_routes(
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """获取所有线路"""
+    return db.query(Route).order_by(Route.id.desc()).all()
+
+
+@router.post("/", response_model=RouteResponse, status_code=status.HTTP_201_CREATED)
+def create_route(
+    route_data: RouteCreate,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """创建线路"""
+    route = Route(**route_data.model_dump())
+    db.add(route)
+    db.commit()
+    db.refresh(route)
+    return route
+
+
+@router.get("/{route_id}", response_model=RouteResponse)
+def get_route(
+    route_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """获取单条线路"""
+    route = db.query(Route).filter(Route.id == route_id).first()
+    if not route:
+        raise HTTPException(status_code=404, detail="线路不存在")
+    return route
+
+
+@router.put("/{route_id}", response_model=RouteResponse)
+def update_route(
+    route_id: int,
+    route_data: RouteUpdate,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """更新线路"""
+    route = db.query(Route).filter(Route.id == route_id).first()
+    if not route:
+        raise HTTPException(status_code=404, detail="线路不存在")
+
+    update_dict = route_data.model_dump(exclude_unset=True)
+    for key, value in update_dict.items():
+        setattr(route, key, value)
+
+    db.commit()
+    db.refresh(route)
+    return route
+
+
+@router.delete("/{route_id}")
+def delete_route(
+    route_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """删除线路"""
+    route = db.query(Route).filter(Route.id == route_id).first()
+    if not route:
+        raise HTTPException(status_code=404, detail="线路不存在")
+
+    # 检查是否有关联订阅
+    sub_count = db.query(Subscription).filter(Subscription.route_id == route_id).count()
+    if sub_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"该线路下有 {sub_count} 个订阅，请先删除关联订阅"
+        )
+
+    db.delete(route)
+    db.commit()
+    return {"message": "线路已删除"}

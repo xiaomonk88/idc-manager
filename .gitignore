@@ -1,0 +1,25 @@
+# Python & Virtualenv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Local IDE & Agent configs
+.claude/
+.vscode/
+.idea/
+
+# Environment variables
+.env
+.env.local
+
+# Persistent database & runtime secrets
+data/*
+!data/.gitkeep
+*.db
+*.db.bak
+*.db-journal
+*.db-wal
+*.db-shm
