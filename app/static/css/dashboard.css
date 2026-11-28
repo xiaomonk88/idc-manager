@@ -860,6 +860,153 @@ tfoot td {
     margin-bottom: 14px;
 }
 
+.backup-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 16px;
+    max-width: 1080px;
+}
+
+.backup-card {
+    max-width: none;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.backup-desc {
+    font-size: 13px;
+    color: var(--text-soft);
+    line-height: 1.6;
+    margin-bottom: 14px;
+}
+
+.backup-desc code,
+.backup-notice code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    background: #f2f4f8;
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--text);
+}
+
+.backup-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.backup-stat-item {
+    padding: 11px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line);
+    background: var(--surface-soft);
+    display: grid;
+    gap: 4px;
+}
+
+.backup-stat-item .label {
+    font-size: 12px;
+    color: var(--text-mute);
+    font-weight: 600;
+}
+
+.backup-stat-item .value {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.backup-stat-item .value-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.upload-dropzone {
+    border: 1.5px dashed var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-soft);
+    padding: 22px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+    margin-bottom: 12px;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.dragover {
+    border-color: var(--primary);
+    background: #f1f4f9;
+}
+
+.upload-dropzone.has-file {
+    border-style: solid;
+    border-color: var(--success-border);
+    background: var(--success-bg);
+}
+
+.upload-dropzone svg {
+    width: 26px;
+    height: 26px;
+    color: var(--text-soft);
+    margin-bottom: 6px;
+}
+
+.upload-dropzone.has-file svg {
+    color: var(--success);
+}
+
+.upload-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    word-break: break-all;
+}
+
+.upload-sub {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-mute);
+}
+
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-soft);
+    cursor: pointer;
+    user-select: none;
+    margin-bottom: 12px;
+}
+
+.checkbox-row input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+.backup-notice {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--warning-border);
+    background: var(--warning-bg);
+    color: var(--warning);
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 16px;
+}
+
+.backup-actions {
+    margin-top: auto;
+    display: flex;
+    gap: 8px;
+}
+
 .empty-state {
     padding: 34px 12px;
     text-align: center;
@@ -975,7 +1122,9 @@ tfoot td {
     }
 
     .topbar-chip {
-        display: none;
+        font-size: 10px;
+        height: 26px;
+        padding: 0 9px;
     }
 
     .table-header {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼车管理面板</title>
     <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.1">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
 </head>
 <body>
@@ -51,6 +51,14 @@
 
                 <div class="nav-section">
                     <div class="nav-section-title">系统</div>
+                    <div class="nav-item" data-page="backup" id="navBackup">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                        </svg>
+                        <span>数据备份</span>
+                    </div>
                     <div class="nav-item" data-page="settings" id="navSettings">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3"/>
@@ -233,6 +241,80 @@
                                 </thead>
                                 <tbody id="cancelledSubTableBody"></tbody>
                             </table>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="page-section" id="pageBackup">
+                    <div class="backup-grid">
+                        <div class="settings-card backup-card">
+                            <h3>导出数据备份</h3>
+                            <p class="backup-desc">将当前所有线路与拼车订阅记录生成一致性快照并下载到本地电脑，可用于日常归档或跨服务器迁移。</p>
+
+                            <div class="backup-stats">
+                                <div class="backup-stat-item">
+                                    <span class="label">线路总数</span>
+                                    <strong class="value" id="bkRoutesCount">-</strong>
+                                </div>
+                                <div class="backup-stat-item">
+                                    <span class="label">正常 / 取消订阅</span>
+                                    <strong class="value" id="bkSubsCount">-</strong>
+                                </div>
+                                <div class="backup-stat-item">
+                                    <span class="label">数据库大小</span>
+                                    <strong class="value" id="bkDbSize">-</strong>
+                                </div>
+                                <div class="backup-stat-item">
+                                    <span class="label">最近更新时间</span>
+                                    <strong class="value value-time" id="bkLastModified">-</strong>
+                                </div>
+                            </div>
+
+                            <div class="backup-actions">
+                                <button type="button" class="btn btn-primary" id="btnDownloadBackup">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                        <polyline points="7 10 12 15 17 10"/>
+                                        <line x1="12" y1="15" x2="12" y2="3"/>
+                                    </svg>
+                                    下载数据库备份 (.db)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="settings-card backup-card">
+                            <h3>上传备份恢复</h3>
+                            <p class="backup-desc">支持上传本地备份文件（<code>.db</code> / <code>.bak</code> / <code>.sqlite</code> 或包含数据库的 <code>.zip</code> 压缩包）一键恢复数据。</p>
+
+                            <div class="upload-dropzone" id="backupDropzone">
+                                <input type="file" id="backupFileInput" accept=".db,.bak,.sqlite,.sqlite3,.zip" hidden>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="17 8 12 3 7 8"/>
+                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                                </svg>
+                                <div class="upload-title" id="uploadFileName">点击选择或拖拽备份文件到此处</div>
+                                <div class="upload-sub" id="uploadFileMeta">支持 .db / .bak / .zip，最大 100MB</div>
+                            </div>
+
+                            <label class="checkbox-row" for="keepAdminCheckbox">
+                                <input type="checkbox" id="keepAdminCheckbox" checked>
+                                <span>保留当前管理员账号与密码（仅恢复线路与订阅数据）</span>
+                            </label>
+
+                            <div class="backup-notice" id="preRestoreNotice">
+                                提示：恢复操作会覆盖当前数据；系统会在覆盖前自动将现有数据库备份至服务器 <code>data/pinche.db.bak</code>。
+                            </div>
+
+                            <div class="backup-actions">
+                                <button type="button" class="btn btn-danger" id="btnRestoreBackup" disabled>
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="1 4 1 10 7 10"/>
+                                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+                                    </svg>
+                                    上传并恢复数据
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -448,8 +530,9 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/js/dashboard.js?v=1.01"></script>
-    <script src="/static/js/routes.js?v=1.01"></script>
-    <script src="/static/js/subscriptions.js?v=1.01"></script>
+    <script src="/static/js/dashboard.js?v=1.01.1"></script>
+    <script src="/static/js/routes.js?v=1.01.1"></script>
+    <script src="/static/js/subscriptions.js?v=1.01.1"></script>
+    <script src="/static/js/backup.js?v=1.01.1"></script>
 </body>
 </html>

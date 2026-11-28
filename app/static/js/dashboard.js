@@ -142,7 +142,8 @@ function initNavigation() {
     const titleMap = {
         'routes': '线路管理',
         'subscriptions': '拼车管理',
-        'settings': '账号设置'
+        'backup': '数据备份',
+        'settings': '账户设置'
     };
 
     navItems.forEach(item => {
@@ -166,6 +167,7 @@ function initNavigation() {
             // 加载对应数据
             if (page === 'routes') loadRoutes();
             if (page === 'subscriptions') loadSubscriptions();
+            if (page === 'backup' && typeof loadBackupInfo === 'function') loadBackupInfo();
         });
     });
 }
