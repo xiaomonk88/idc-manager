@@ -659,12 +659,6 @@ table {
     font-size: 12.5px;
 }
 
-thead th:not(:last-child),
-tbody td:not(:last-child),
-tfoot td:not(:last-child) {
-    width: 1%;
-}
-
 thead th {
     text-align: left;
     font-size: 11px;
@@ -743,9 +737,12 @@ tfoot td {
     letter-spacing: 0.02em;
 }
 
+thead th:last-child,
 td.td-actions {
+    width: 1%;
     white-space: nowrap;
-    padding-right: 10px;
+    text-align: right;
+    padding-right: 14px;
 }
 
 td.td-actions .btn {
