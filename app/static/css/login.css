@@ -24,9 +24,13 @@
     box-sizing: border-box;
 }
 
+html {
+    zoom: 0.8;
+}
+
 body {
     font-family: 'Manrope', sans-serif;
-    min-height: 100vh;
+    min-height: 125vh;
     background: radial-gradient(circle at 0 0, #171c28 0%, var(--bg) 35%), var(--bg);
     color: var(--text);
     overflow-x: hidden;
@@ -66,7 +70,7 @@ body {
 
 .login-shell {
     width: min(1120px, 100%);
-    min-height: 100vh;
+    min-height: 125vh;
     margin: 0 auto;
     padding: clamp(24px, 4vw, 52px);
     display: grid;

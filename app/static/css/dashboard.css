@@ -36,11 +36,15 @@
     box-sizing: border-box;
 }
 
+html {
+    zoom: 0.8;
+}
+
 body {
     font-family: 'Manrope', sans-serif;
     background: radial-gradient(circle at 20% -40%, #ffffff 0%, #f3f5f8 55%), var(--bg);
     color: var(--text);
-    min-height: 100vh;
+    min-height: 125vh;
 }
 
 .ambient-grid {
@@ -58,7 +62,7 @@ body {
 
 .app-layout {
     display: flex;
-    min-height: 100vh;
+    min-height: 125vh;
     position: relative;
     z-index: 1;
 }
@@ -240,7 +244,7 @@ body {
 .main-content {
     margin-left: var(--sidebar-width);
     width: calc(100% - var(--sidebar-width));
-    min-height: 100vh;
+    min-height: 125vh;
 }
 
 .topbar {
@@ -739,7 +743,7 @@ tfoot td {
 }
 
 .modal {
-    max-height: calc(100vh - 40px);
+    max-height: calc(125vh - 40px);
     overflow-y: auto;
 }
 
