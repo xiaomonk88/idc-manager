@@ -7,7 +7,6 @@ IMAGE="ghcr.io/${REPO_OWNER}/${REPO_NAME}:latest"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main"
 TARBALL_URL="https://codeload.github.com/${REPO_OWNER}/${REPO_NAME}/tar.gz/refs/heads/main"
 
-INSTALL_DIR="${INSTALL_DIR:-/opt/idc-manager}"
 CLI_PATH="/usr/local/bin/idc-manager"
 
 GREEN='\033[0;32m'
@@ -29,6 +28,19 @@ if [ "$(id -u)" -ne 0 ]; then
   fi
 else
   SUDO=""
+fi
+
+# 自动识别当前目录是否已有旧版 Docker 部署（含 data/pinche.db 或旧版 docker-compose.yml）
+if [ -z "${INSTALL_DIR:-}" ]; then
+  if [ -f "$(pwd)/data/pinche.db" ] || { [ -f "$(pwd)/docker-compose.yml" ] && grep -qE "idc-manager|pinche" "$(pwd)/docker-compose.yml" 2>/dev/null; }; then
+    INSTALL_DIR="$(pwd)"
+    IN_PLACE_UPGRADE=1
+  else
+    INSTALL_DIR="/opt/idc-manager"
+    IN_PLACE_UPGRADE=0
+  fi
+else
+  IN_PLACE_UPGRADE=0
 fi
 
 random_str() {
@@ -65,16 +77,19 @@ cd "\${INSTALL_DIR}"
 
 case "\${1:-help}" in
   update)
-    echo "[INFO] 正在更新 idc-manager..."
+    echo "[INFO] 正在更新 idc-manager (目录: \${INSTALL_DIR})..."
+    if [ -f "\${INSTALL_DIR}/data/pinche.db" ]; then
+      cp "\${INSTALL_DIR}/data/pinche.db" "\${INSTALL_DIR}/data/pinche.db.bak"
+    fi
     if docker compose pull; then
-      docker compose up -d
+      docker compose up -d --remove-orphans
     else
       echo "[WARN] 远端镜像拉取失败，尝试从 GitHub 源码构建更新..."
       tmp_dir=\$(mktemp -d)
       curl -fsSL "${TARBALL_URL}" | tar -xz -C "\${tmp_dir}" --strip-components=1
       cp -r "\${tmp_dir}/Dockerfile" "\${tmp_dir}/requirements.txt" "\${tmp_dir}/app" "\${INSTALL_DIR}/"
       rm -rf "\${tmp_dir}"
-      docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+      docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --remove-orphans
     fi
     echo "[OK] 更新完成（数据已完整保留）"
     ;;
@@ -111,46 +126,73 @@ EOF
 
 main() {
   echo -e "${CYAN}================================================${NC}"
-  echo -e "${CYAN}     Pinche / IDC 拼车管理面板 一键部署脚本     ${NC}"
+  echo -e "${CYAN}     Pinche / IDC 管理面板 一键安装/升级脚本     ${NC}"
   echo -e "${CYAN}================================================${NC}"
 
   ensure_docker
   $SUDO mkdir -p "${INSTALL_DIR}/data"
 
+  HAS_EXISTING_DB=0
+  if [ -f "${INSTALL_DIR}/data/pinche.db" ]; then
+    HAS_EXISTING_DB=1
+    BAK_NAME="pinche.db.bak_$(date +%Y%m%d_%H%M%S)"
+    $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/${BAK_NAME}"
+    $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/pinche.db.bak"
+    ok "检测到现有数据库，已自动创建升级前备份: ${INSTALL_DIR}/data/${BAK_NAME}"
+  fi
+
+  if [ "${IN_PLACE_UPGRADE}" -eq 1 ]; then
+    info "检测到当前目录旧版部署 (${INSTALL_DIR})，将执行原地平滑升级..."
+  fi
+
+  # 尝试从旧版 docker-compose.yml 提取原有端口与 SECRET_KEY（兼容手动部署升级）
+  OLD_PORT=""
+  OLD_SECRET=""
+  if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
+    OLD_PORT="$(sed -nE 's/.*["'\'']?([0-9]+):8000["'\'']?.*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+    OLD_SECRET="$(sed -nE 's/.*SECRET_KEY=([^"'\''[:space:]]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+    case "${OLD_SECRET}" in
+      *\$\{*) OLD_SECRET="" ;;
+    esac
+  fi
+
   ENV_FILE="${INSTALL_DIR}/.env"
-  IS_NEW_ENV=0
+  IS_NEW_DB_INSTALL=0
 
   if [ -f "${ENV_FILE}" ]; then
-    info "检测到已有配置文件 ${ENV_FILE}，将保留现有配置与数据。"
+    info "检测到已有配置文件 ${ENV_FILE}，将沿用现有配置。"
     # shellcheck disable=SC1090
     source "${ENV_FILE}"
   else
-    IS_NEW_ENV=1
-    DEFAULT_PORT="${PORT:-8157}"
+    DEFAULT_PORT="${PORT:-${OLD_PORT:-8157}}"
     DEFAULT_USER="${ADMIN_USERNAME:-admin}"
     DEFAULT_PASS="${ADMIN_PASSWORD:-}"
 
-    if [ -t 0 ] && [ -z "${PORT:-}" ] && [ -z "${ADMIN_PASSWORD:-}" ]; then
-      read -r -p "请输入对外访问端口 [默认 ${DEFAULT_PORT}]: " INPUT_PORT
-      PORT="${INPUT_PORT:-${DEFAULT_PORT}}"
-
-      read -r -p "请输入初始管理员用户名 [默认 ${DEFAULT_USER}]: " INPUT_USER
-      ADMIN_USERNAME="${INPUT_USER:-${DEFAULT_USER}}"
-
-      GEN_PASS="$(random_str 12)"
-      read -r -p "请输入初始管理员密码 [回车自动生成随机密码 ${GEN_PASS}]: " INPUT_PASS
-      ADMIN_PASSWORD="${INPUT_PASS:-${GEN_PASS}}"
-    else
+    if [ "${HAS_EXISTING_DB}" -eq 1 ]; then
+      # 已有数据库时直接沿用原端口与密钥，不覆盖数据库内已有的管理员密码
       PORT="${DEFAULT_PORT}"
       ADMIN_USERNAME="${DEFAULT_USER}"
-      if [ -z "${DEFAULT_PASS}" ]; then
-        ADMIN_PASSWORD="$(random_str 12)"
-      else
-        ADMIN_PASSWORD="${DEFAULT_PASS}"
-      fi
-    fi
+      ADMIN_PASSWORD="${DEFAULT_PASS:-admin123}"
+      SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
+    else
+      IS_NEW_DB_INSTALL=1
+      if [ -t 0 ] && [ -z "${PORT:-}" ] && [ -z "${ADMIN_PASSWORD:-}" ]; then
+        read -r -p "请输入对外访问端口 [默认 ${DEFAULT_PORT}]: " INPUT_PORT
+        PORT="${INPUT_PORT:-${DEFAULT_PORT}}"
 
-    SECRET_KEY="${SECRET_KEY:-$(random_str 32)}"
+        read -r -p "请输入初始管理员用户名 [默认 ${DEFAULT_USER}]: " INPUT_USER
+        ADMIN_USERNAME="${INPUT_USER:-${DEFAULT_USER}}"
+
+        GEN_PASS="$(random_str 12)"
+        read -r -p "请输入初始管理员密码 [回车自动生成随机密码 ${GEN_PASS}]: " INPUT_PASS
+        ADMIN_PASSWORD="${INPUT_PASS:-${GEN_PASS}}"
+      else
+        PORT="${DEFAULT_PORT}"
+        ADMIN_USERNAME="${DEFAULT_USER}"
+        ADMIN_PASSWORD="${DEFAULT_PASS:-$(random_str 12)}"
+      fi
+      SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
+    fi
 
     $SUDO tee "${ENV_FILE}" >/dev/null <<EOF
 PORT=${PORT}
@@ -159,6 +201,23 @@ ADMIN_PASSWORD=${ADMIN_PASSWORD}
 SECRET_KEY=${SECRET_KEY}
 EOF
     $SUDO chmod 600 "${ENV_FILE}"
+  fi
+
+  cd "${INSTALL_DIR}"
+
+  # 先拉取新镜像，缩短切换停机时间
+  PULL_OK=0
+  info "正在拉取最新镜像 ${IMAGE} ..."
+  if $SUDO docker pull "${IMAGE}"; then
+    PULL_OK=1
+  fi
+
+  # 若存在旧版容器（例如服务名叫 pinche 或同名容器 idc-manager），先平滑停止移除容器（保留 ./data 数据卷）
+  if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
+    $SUDO docker compose down --remove-orphans >/dev/null 2>&1 || true
+  fi
+  if $SUDO docker ps -a --format '{{.Names}}' | grep -qx 'idc-manager'; then
+    $SUDO docker rm -f idc-manager >/dev/null 2>&1 || true
   fi
 
   $SUDO tee "${INSTALL_DIR}/docker-compose.yml" >/dev/null <<EOF
@@ -183,17 +242,15 @@ services:
     build: .
 EOF
 
-  cd "${INSTALL_DIR}"
-  info "正在拉取预构建镜像 ${IMAGE} ..."
-  if $SUDO docker compose pull; then
-    $SUDO docker compose up -d
+  if [ "${PULL_OK}" -eq 1 ]; then
+    $SUDO docker compose up -d --remove-orphans
   else
-    warn "预构建镜像暂不可用或网络受限，正在自动下载源码并在本地构建启动..."
+    warn "预构建镜像拉取受限，正在自动下载 GitHub 最新源码并在本地构建启动..."
     TMP_DIR="$(mktemp -d)"
     curl -fsSL "${TARBALL_URL}" | tar -xz -C "${TMP_DIR}" --strip-components=1
     $SUDO cp -r "${TMP_DIR}/Dockerfile" "${TMP_DIR}/requirements.txt" "${TMP_DIR}/app" "${INSTALL_DIR}/"
     rm -rf "${TMP_DIR}"
-    $SUDO docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+    $SUDO docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --remove-orphans
   fi
 
   install_cli
@@ -201,14 +258,14 @@ EOF
   SERVER_IP="$(curl -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo '127.0.0.1')"
 
   echo ""
-  ok "拼车管理面板 (v1.01) 部署成功！"
+  ok "Pinche / IDC 管理面板 (v1.01) 部署/升级成功！"
   echo -e "------------------------------------------------"
   echo -e " 访问地址: ${GREEN}http://${SERVER_IP}:${PORT:-8157}${NC}"
-  if [ "${IS_NEW_ENV}" -eq 1 ]; then
+  if [ "${IS_NEW_DB_INSTALL}" -eq 1 ]; then
     echo -e " 初始账号: ${GREEN}${ADMIN_USERNAME}${NC}"
     echo -e " 初始密码: ${GREEN}${ADMIN_PASSWORD}${NC}"
   else
-    echo -e " 账号密码: 保持原有数据库中的管理员账号不变"
+    echo -e " 账号密码: 已完整保留原有数据库中的管理员账号与全部业务数据"
   fi
   echo -e " 数据目录: ${INSTALL_DIR}/data"
   echo -e " 管理命令: ${CYAN}idc-manager {update|status|logs|restart|stop|uninstall}${NC}"
