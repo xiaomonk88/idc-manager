@@ -96,8 +96,15 @@ document.getElementById('btnResetFilter').addEventListener('click', () => {
 const activeSubSort = { key: null, dir: 'asc' };
 const cancelledSubSort = { key: null, dir: 'asc' };
 
+// 多选状态与当前可见行 ID 集合
+const selectedActiveSubIds = new Set();
+const selectedCancelledSubIds = new Set();
+let visibleActiveSubIds = [];
+let visibleCancelledSubIds = [];
+
 // 可排序列的取值函数
 const SUB_SORT_VALUES = {
+    id: sub => Number(sub.id) || 0,
     route: sub => sub.route ? `${sub.route.server_name} ${sub.route.carrier}` : '',
     price: sub => Number(sub.price) || 0,
     // 剩余时间随到期时间单调递增，按到期时间排即可
@@ -200,6 +207,18 @@ function renderSubscriptionTables() {
     updateSortIndicators('activeSubTable', activeSubSort);
     updateSortIndicators('cancelledSubTable', cancelledSubSort);
 
+    // 更新当前可见 ID 列表并清理不在可见列表中的勾选状态
+    visibleActiveSubIds = sortedActive.map(s => s.id);
+    visibleCancelledSubIds = sortedCancelled.map(s => s.id);
+    const activeSet = new Set(visibleActiveSubIds);
+    const cancelledSet = new Set(visibleCancelledSubIds);
+    Array.from(selectedActiveSubIds).forEach(id => {
+        if (!activeSet.has(id)) selectedActiveSubIds.delete(id);
+    });
+    Array.from(selectedCancelledSubIds).forEach(id => {
+        if (!cancelledSet.has(id)) selectedCancelledSubIds.delete(id);
+    });
+
     // 更新数量（显示筛选后的数量）
     document.getElementById('activeCount').textContent = sortedActive.length;
     document.getElementById('cancelledCount').textContent = sortedCancelled.length;
@@ -208,7 +227,93 @@ function renderSubscriptionTables() {
     renderSubTable('activeSubTableBody', sortedActive, true);
     // 渲染已取消用户表
     renderSubTable('cancelledSubTableBody', sortedCancelled, false);
+
+    syncSubSelectionUI(true);
+    syncSubSelectionUI(false);
 }
+
+function syncSubSelectionUI(isActive) {
+    const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
+    const visibleIds = isActive ? visibleActiveSubIds : visibleCancelledSubIds;
+    const checkAll = document.getElementById(isActive ? 'checkAllActiveSubs' : 'checkAllCancelledSubs');
+    const batchBtn = document.getElementById(isActive ? 'btnBatchDeleteActiveSubs' : 'btnBatchDeleteCancelledSubs');
+    const countEl = document.getElementById(isActive ? 'selectedActiveSubCount' : 'selectedCancelledSubCount');
+
+    const total = visibleIds.length;
+    const selectedCount = selectedSet.size;
+
+    if (checkAll) {
+        checkAll.disabled = total === 0;
+        checkAll.checked = total > 0 && selectedCount === total;
+        checkAll.indeterminate = selectedCount > 0 && selectedCount < total;
+    }
+
+    if (countEl) countEl.textContent = selectedCount;
+    if (batchBtn) batchBtn.style.display = selectedCount > 0 ? 'inline-flex' : 'none';
+}
+
+function toggleSubSelect(id, checked, isActive) {
+    const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
+    const tbodyId = isActive ? 'activeSubTableBody' : 'cancelledSubTableBody';
+
+    if (checked) selectedSet.add(id);
+    else selectedSet.delete(id);
+
+    const row = document.querySelector(`#${tbodyId} tr[data-id="${id}"]`);
+    if (row) row.classList.toggle('row-selected', checked);
+    syncSubSelectionUI(isActive);
+}
+
+document.getElementById('checkAllActiveSubs').addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    visibleActiveSubIds.forEach(id => {
+        if (checked) selectedActiveSubIds.add(id);
+        else selectedActiveSubIds.delete(id);
+    });
+    renderSubscriptionTables();
+});
+
+document.getElementById('checkAllCancelledSubs').addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    visibleCancelledSubIds.forEach(id => {
+        if (checked) selectedCancelledSubIds.add(id);
+        else selectedCancelledSubIds.delete(id);
+    });
+    renderSubscriptionTables();
+});
+
+function batchDeleteSubs(isActive) {
+    const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
+    const ids = Array.from(selectedSet);
+    if (ids.length === 0) return;
+
+    const label = isActive ? '正常订阅记录' : '已取消订阅记录';
+    showConfirm(
+        '批量删除订阅',
+        `确定要永久删除选中的 ${ids.length} 条${label}吗？此操作不可恢复。`,
+        async () => {
+            try {
+                const res = await apiRequest('/api/subscriptions/batch-delete', {
+                    method: 'POST',
+                    body: JSON.stringify({ ids })
+                });
+                const data = await res.json();
+                if (res && res.ok) {
+                    ids.forEach(id => selectedSet.delete(id));
+                    showToast(data.message || '批量删除成功');
+                    loadSubscriptions();
+                } else {
+                    showToast(data.detail || '批量删除失败', 'error');
+                }
+            } catch (e) {
+                showToast('批量删除失败', 'error');
+            }
+        }
+    );
+}
+
+document.getElementById('btnBatchDeleteActiveSubs').addEventListener('click', () => batchDeleteSubs(true));
+document.getElementById('btnBatchDeleteCancelledSubs').addEventListener('click', () => batchDeleteSubs(false));
 
 // 已取消列表的排序键：优先用取消时刻，历史数据缺失时退回更新时间、到期时间
 function getCancelSortKey(sub) {
@@ -224,7 +329,7 @@ function renderSubTable(tbodyId, subs, isActive) {
     if (subs.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="16">
+                <td colspan="18">
                     <div class="empty-state">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -290,8 +395,15 @@ function renderSubTable(tbodyId, subs, isActive) {
                 </button>`;
         }
 
+        const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
+        const checked = selectedSet.has(sub.id);
+
         return `
-            <tr>
+            <tr data-id="${sub.id}" class="${checked ? 'row-selected' : ''}">
+                <td class="td-check">
+                    <input type="checkbox" class="row-checkbox" ${checked ? 'checked' : ''} onchange="toggleSubSelect(${sub.id}, this.checked, ${isActive})">
+                </td>
+                <td><span class="id-badge">${sub.id}</span></td>
                 <td><strong>${esc(routeLabel)}</strong></td>
                 <td>${esc(sub.tg_username || '-')}</td>
                 <td>${esc(sub.ns_username || '-')}</td>
@@ -341,7 +453,8 @@ function renderSubSummary(tbody, subs) {
 
     tfoot.innerHTML = `
         <tr class="summary-row">
-            <td><strong>合计</strong></td>
+            <td colspan="2"><strong>合计</strong></td>
+            <td></td>
             <td></td>
             <td></td>
             <td></td>
@@ -372,6 +485,7 @@ function getSubscriptionCopyText(sub) {
     const remainValue = calcRemainingValue(sub.price, sub.billing_cycle, expireTime, now, joinTime);
 
     return [
+        `ID：${sub.id}`,
         `线路：${routeLabel}`,
         `TG 用户名：${sub.tg_username || '-'}`,
         `NS 用户名：${sub.ns_username || '-'}`,

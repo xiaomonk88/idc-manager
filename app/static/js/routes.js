@@ -1,6 +1,14 @@
 // ========== 线路管理 ==========
 
 let routesData = [];
+const selectedRouteIds = new Set();
+const routeSort = { key: null, dir: 'asc' };
+
+const ROUTE_SORT_VALUES = {
+    id: r => Number(r.id) || 0,
+    server_name: r => r.server_name || '',
+    carrier: r => r.carrier || ''
+};
 
 // 加载线路列表
 async function loadRoutes() {
@@ -8,6 +16,10 @@ async function loadRoutes() {
         const res = await apiRequest('/api/routes/');
         if (res && res.ok) {
             routesData = await res.json();
+            const validIds = new Set(routesData.map(r => r.id));
+            Array.from(selectedRouteIds).forEach(id => {
+                if (!validIds.has(id)) selectedRouteIds.delete(id);
+            });
             renderRouteTable();
         }
     } catch (e) {
@@ -15,15 +27,128 @@ async function loadRoutes() {
     }
 }
 
+function getSortedRoutes() {
+    const list = routesData.slice();
+    const getValue = routeSort.key ? ROUTE_SORT_VALUES[routeSort.key] : null;
+    if (!getValue) return list;
+
+    const factor = routeSort.dir === 'asc' ? 1 : -1;
+    return list.sort((a, b) => {
+        const va = getValue(a);
+        const vb = getValue(b);
+        if (typeof va === 'string' || typeof vb === 'string') {
+            return String(va).localeCompare(String(vb), 'zh-CN') * factor;
+        }
+        return (va - vb) * factor;
+    });
+}
+
+function updateRouteSortIndicators() {
+    const table = document.getElementById('routeTable');
+    if (!table) return;
+    table.querySelectorAll('thead th.sortable').forEach(th => {
+        th.classList.remove('sort-asc', 'sort-desc');
+        if (routeSort.key && th.dataset.sort === routeSort.key) {
+            th.classList.add(routeSort.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+        }
+    });
+}
+
+// 绑定线路表头点击排序：升序 → 降序 → 默认
+document.getElementById('routeTable').querySelectorAll('thead th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (routeSort.key !== key) {
+            routeSort.key = key;
+            routeSort.dir = 'asc';
+        } else if (routeSort.dir === 'asc') {
+            routeSort.dir = 'desc';
+        } else {
+            routeSort.key = null;
+            routeSort.dir = 'asc';
+        }
+        renderRouteTable();
+    });
+});
+
+function syncRouteSelectionUI() {
+    const checkAll = document.getElementById('checkAllRoutes');
+    const batchBtn = document.getElementById('btnBatchDeleteRoutes');
+    const countEl = document.getElementById('selectedRouteCount');
+
+    const total = routesData.length;
+    const selectedCount = selectedRouteIds.size;
+
+    if (checkAll) {
+        checkAll.disabled = total === 0;
+        checkAll.checked = total > 0 && selectedCount === total;
+        checkAll.indeterminate = selectedCount > 0 && selectedCount < total;
+    }
+
+    if (countEl) countEl.textContent = selectedCount;
+    if (batchBtn) batchBtn.style.display = selectedCount > 0 ? 'inline-flex' : 'none';
+}
+
+function toggleRouteSelect(id, checked) {
+    if (checked) {
+        selectedRouteIds.add(id);
+    } else {
+        selectedRouteIds.delete(id);
+    }
+    const row = document.querySelector(`#routeTableBody tr[data-id="${id}"]`);
+    if (row) row.classList.toggle('row-selected', checked);
+    syncRouteSelectionUI();
+}
+
+document.getElementById('checkAllRoutes').addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    routesData.forEach(r => {
+        if (checked) selectedRouteIds.add(r.id);
+        else selectedRouteIds.delete(r.id);
+    });
+    renderRouteTable();
+});
+
+// 批量删除线路
+document.getElementById('btnBatchDeleteRoutes').addEventListener('click', () => {
+    const ids = Array.from(selectedRouteIds);
+    if (ids.length === 0) return;
+
+    showConfirm(
+        '批量删除线路',
+        `确定要永久删除选中的 ${ids.length} 条线路吗？此操作不可恢复。`,
+        async () => {
+            try {
+                const res = await apiRequest('/api/routes/batch-delete', {
+                    method: 'POST',
+                    body: JSON.stringify({ ids })
+                });
+                const data = await res.json();
+                if (res && res.ok) {
+                    ids.forEach(id => selectedRouteIds.delete(id));
+                    showToast(data.message || '批量删除成功');
+                    loadRoutes();
+                } else {
+                    showToast(data.detail || '批量删除失败', 'error');
+                }
+            } catch (e) {
+                showToast('批量删除失败', 'error');
+            }
+        }
+    );
+});
+
 // 渲染线路表格
 function renderRouteTable() {
     const tbody = document.getElementById('routeTableBody');
-    document.getElementById('routeCount').textContent = routesData.length;
+    const sorted = getSortedRoutes();
+    document.getElementById('routeCount').textContent = sorted.length;
+    updateRouteSortIndicators();
 
-    if (routesData.length === 0) {
+    if (sorted.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="9">
+                <td colspan="11">
                     <div class="empty-state">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                             <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
@@ -32,11 +157,18 @@ function renderRouteTable() {
                     </div>
                 </td>
             </tr>`;
+        syncRouteSelectionUI();
         return;
     }
 
-    tbody.innerHTML = routesData.map(r => `
-        <tr>
+    tbody.innerHTML = sorted.map(r => {
+        const checked = selectedRouteIds.has(r.id);
+        return `
+        <tr data-id="${r.id}" class="${checked ? 'row-selected' : ''}">
+            <td class="td-check">
+                <input type="checkbox" class="row-checkbox" ${checked ? 'checked' : ''} onchange="toggleRouteSelect(${r.id}, this.checked)">
+            </td>
+            <td><span class="id-badge">${r.id}</span></td>
             <td><strong>${esc(r.server_name)}</strong></td>
             <td>${esc(r.carrier)}</td>
             <td><code style="background:rgba(99,102,241,0.1);padding:2px 8px;border-radius:4px;font-size:12px">${esc(r.ip_address)}</code></td>
@@ -53,8 +185,10 @@ function renderRouteTable() {
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                 </button>
             </td>
-        </tr>
-    `).join('');
+        </tr>`;
+    }).join('');
+
+    syncRouteSelectionUI();
 }
 
 // 截断 URL 显示
@@ -153,6 +287,7 @@ function deleteRoute(id) {
             try {
                 const res = await apiRequest(`/api/routes/${id}`, { method: 'DELETE' });
                 if (res && res.ok) {
+                    selectedRouteIds.delete(id);
                     showToast('线路已删除');
                     loadRoutes();
                 } else {

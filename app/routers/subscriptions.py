@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.models import Subscription, Route, Admin
-from app.schemas import SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
+from app.schemas import BatchDeleteRequest, SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
 from app.auth import get_current_admin
 
 router = APIRouter(prefix="/api/subscriptions", tags=["拼车管理"])
@@ -106,6 +106,24 @@ def update_subscription(
         joinedload(Subscription.route)
     ).filter(Subscription.id == sub.id).first()
     return sub
+
+
+@router.post("/batch-delete")
+def batch_delete_subscriptions(
+    req: BatchDeleteRequest,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """批量删除订阅记录"""
+    ids = list({i for i in req.ids if i is not None})
+    if not ids:
+        raise HTTPException(status_code=400, detail="请先选择要删除的订阅记录")
+
+    deleted_count = db.query(Subscription).filter(
+        Subscription.id.in_(ids)
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"message": f"已批量删除 {deleted_count} 条订阅记录", "deleted_count": deleted_count}
 
 
 @router.delete("/{sub_id}")

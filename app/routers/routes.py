@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Route, Admin, Subscription
-from app.schemas import RouteCreate, RouteUpdate, RouteResponse
+from app.schemas import BatchDeleteRequest, RouteCreate, RouteUpdate, RouteResponse
 from app.auth import get_current_admin
 
 router = APIRouter(prefix="/api/routes", tags=["线路管理"])
@@ -64,6 +64,38 @@ def update_route(
     db.commit()
     db.refresh(route)
     return route
+
+
+@router.post("/batch-delete")
+def batch_delete_routes(
+    req: BatchDeleteRequest,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """批量删除线路（若任意选中线路仍有关联订阅则拦截提示）"""
+    ids = list({i for i in req.ids if i is not None})
+    if not ids:
+        raise HTTPException(status_code=400, detail="请先选择要删除的线路")
+
+    routes = db.query(Route).filter(Route.id.in_(ids)).all()
+    if not routes:
+        raise HTTPException(status_code=404, detail="未找到选中的线路")
+
+    blocked = []
+    for r in routes:
+        cnt = db.query(Subscription).filter(Subscription.route_id == r.id).count()
+        if cnt > 0:
+            blocked.append(f"{r.server_name}({cnt}个订阅)")
+
+    if blocked:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"以下线路仍有关联订阅，请先删除对应订阅：{', '.join(blocked)}"
+        )
+
+    deleted_count = db.query(Route).filter(Route.id.in_(ids)).delete(synchronize_session=False)
+    db.commit()
+    return {"message": f"已批量删除 {deleted_count} 条线路", "deleted_count": deleted_count}
 
 
 @router.delete("/{route_id}")

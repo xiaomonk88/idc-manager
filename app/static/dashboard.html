@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼车管理面板</title>
     <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.1">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.2">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
 </head>
 <body>
@@ -112,17 +112,25 @@
                                 线路列表
                                 <span class="count-badge" id="routeCount">0</span>
                             </h3>
-                            <button class="btn btn-primary" id="btnAddRoute">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                添加线路
-                            </button>
+                            <div class="table-header-actions">
+                                <button class="btn btn-danger" id="btnBatchDeleteRoutes" style="display:none">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                    批量删除 (<span id="selectedRouteCount">0</span>)
+                                </button>
+                                <button class="btn btn-primary" id="btnAddRoute">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                    添加线路
+                                </button>
+                            </div>
                         </div>
                         <div class="table-wrapper">
-                            <table>
+                            <table id="routeTable">
                                 <thead>
                                     <tr>
-                                        <th>服务器名</th>
-                                        <th>运营商</th>
+                                        <th class="th-check"><input type="checkbox" class="row-checkbox" id="checkAllRoutes" title="全选/取消全选"></th>
+                                        <th class="sortable" data-sort="id">ID</th>
+                                        <th class="sortable" data-sort="server_name">服务器名</th>
+                                        <th class="sortable" data-sort="carrier">运营商</th>
                                         <th>IP 地址</th>
                                         <th>网络类型</th>
                                         <th>线路类型</th>
@@ -177,15 +185,23 @@
                                 正常用户
                                 <span class="count-badge" id="activeCount">0</span>
                             </h3>
-                            <button class="btn btn-primary" id="btnAddSub">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                添加订阅
-                            </button>
+                            <div class="table-header-actions">
+                                <button class="btn btn-danger" id="btnBatchDeleteActiveSubs" style="display:none">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                    批量删除 (<span id="selectedActiveSubCount">0</span>)
+                                </button>
+                                <button class="btn btn-primary" id="btnAddSub">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                    添加订阅
+                                </button>
+                            </div>
                         </div>
                         <div class="table-wrapper">
                             <table id="activeSubTable">
                                 <thead>
                                     <tr>
+                                        <th class="th-check"><input type="checkbox" class="row-checkbox" id="checkAllActiveSubs" title="全选/取消全选"></th>
+                                        <th class="sortable" data-sort="id">ID</th>
                                         <th class="sortable" data-sort="route">线路</th>
                                         <th>TG 用户名</th>
                                         <th>NS 用户名</th>
@@ -216,11 +232,19 @@
                                 已取消用户
                                 <span class="count-badge" id="cancelledCount">0</span>
                             </h3>
+                            <div class="table-header-actions">
+                                <button class="btn btn-danger" id="btnBatchDeleteCancelledSubs" style="display:none">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                    批量删除 (<span id="selectedCancelledSubCount">0</span>)
+                                </button>
+                            </div>
                         </div>
                         <div class="table-wrapper">
                             <table id="cancelledSubTable">
                                 <thead>
                                     <tr>
+                                        <th class="th-check"><input type="checkbox" class="row-checkbox" id="checkAllCancelledSubs" title="全选/取消全选"></th>
+                                        <th class="sortable" data-sort="id">ID</th>
                                         <th class="sortable" data-sort="route">线路</th>
                                         <th>TG 用户名</th>
                                         <th>NS 用户名</th>
@@ -530,9 +554,9 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/js/dashboard.js?v=1.01.1"></script>
-    <script src="/static/js/routes.js?v=1.01.1"></script>
-    <script src="/static/js/subscriptions.js?v=1.01.1"></script>
-    <script src="/static/js/backup.js?v=1.01.1"></script>
+    <script src="/static/js/dashboard.js?v=1.01.2"></script>
+    <script src="/static/js/routes.js?v=1.01.2"></script>
+    <script src="/static/js/subscriptions.js?v=1.01.2"></script>
+    <script src="/static/js/backup.js?v=1.01.2"></script>
 </body>
 </html>

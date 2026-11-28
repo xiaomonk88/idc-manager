@@ -1,6 +1,10 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel
+
+
+class BatchDeleteRequest(BaseModel):
+    ids: List[int]
 
 
 # ========== 认证相关 ==========
