@@ -383,7 +383,7 @@ body {
 }
 
 .page-content {
-    padding: 20px 24px 26px;
+    padding: 16px 18px 24px;
 }
 
 .page-section {
@@ -501,10 +501,10 @@ body {
 
 .th-check,
 .td-check {
-    width: 38px;
+    width: 1%;
     text-align: center;
-    padding-left: 12px;
-    padding-right: 6px;
+    padding-left: 10px !important;
+    padding-right: 4px !important;
 }
 
 .row-checkbox {
@@ -654,20 +654,27 @@ tbody tr.row-selected:hover {
 
 table {
     width: 100%;
+    table-layout: auto;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: 12.5px;
+}
+
+thead th:not(:last-child),
+tbody td:not(:last-child),
+tfoot td:not(:last-child) {
+    width: 1%;
 }
 
 thead th {
     text-align: left;
     font-size: 11px;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     color: var(--text-soft);
     font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Noto Sans CJK SC", sans-serif;
     font-weight: 700;
     background: var(--surface-soft);
     border-bottom: 1px solid var(--line);
-    padding: 10px 12px;
+    padding: 8px 7px;
     white-space: nowrap;
 }
 
@@ -684,7 +691,7 @@ thead th.sortable:hover {
 
 thead th.sortable::after {
     content: '⇅';
-    margin-left: 5px;
+    margin-left: 3px;
     font-size: 10px;
     opacity: .35;
 }
@@ -702,7 +709,7 @@ thead th.sortable.sort-desc::after {
 }
 
 tbody td {
-    padding: 10px 12px;
+    padding: 8px 7px;
     border-bottom: 1px solid #f0f2f5;
     white-space: nowrap;
     vertical-align: middle;
@@ -713,7 +720,7 @@ tbody tr:hover {
 }
 
 tfoot td {
-    padding: 11px 12px;
+    padding: 9px 7px;
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
     background: #fbfcfe;
@@ -729,15 +736,28 @@ tfoot td {
 }
 
 .summary-row td:first-child {
+    padding-left: 10px;
     color: var(--text-soft);
     font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Noto Sans CJK SC", sans-serif;
     font-size: 11px;
     letter-spacing: 0.02em;
 }
 
-.td-actions {
-    display: flex;
-    gap: 6px;
+td.td-actions {
+    white-space: nowrap;
+    padding-right: 10px;
+}
+
+td.td-actions .btn {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    vertical-align: middle;
+}
+
+td.td-actions .btn + .btn {
+    margin-left: 4px;
 }
 
 .link-url {
@@ -759,11 +779,11 @@ tfoot td {
 .status-badge {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     border-radius: 999px;
-    padding: 0 9px;
-    height: 24px;
-    font-size: 12px;
+    padding: 0 7px;
+    height: 22px;
+    font-size: 11.5px;
     font-weight: 700;
     border: 1px solid transparent;
 }
