@@ -154,8 +154,8 @@ jobs:
             fi
           done
 
-          curl -fsS http://127.0.0.1:8157/api/version | grep -q "1.01"
-          curl -fsS http://127.0.0.1:8157/ | grep -q "v1.01"
+          curl -fsS http://127.0.0.1:8157/api/version | grep -q "1.02"
+          curl -fsS http://127.0.0.1:8157/ | grep -q "v1.02"
           test -f /tmp/smoke_data/pinche.db
           test -f /tmp/smoke_data/.secret_key
           docker rm -f idc_manager_smoke

@@ -20,11 +20,107 @@ async function loadRoutes() {
             Array.from(selectedRouteIds).forEach(id => {
                 if (!validIds.has(id)) selectedRouteIds.delete(id);
             });
+            if (currentSelectedRouteId !== null && !validIds.has(currentSelectedRouteId)) {
+                currentSelectedRouteId = null;
+            }
             renderRouteTable();
+            renderSidebarRoutes();
+            if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
+            if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
         }
     } catch (e) {
         showToast('加载线路失败', 'error');
     }
+}
+
+// 动态渲染左侧边栏的线路列表
+function renderSidebarRoutes() {
+    const listEl = document.getElementById('sidebarRouteList');
+    const totalEl = document.getElementById('sidebarRouteTotal');
+    if (!listEl) return;
+
+    if (totalEl) totalEl.textContent = routesData.length;
+
+    if (routesData.length === 0) {
+        listEl.innerHTML = '<div class="sidebar-route-empty">暂无线路</div>';
+        return;
+    }
+
+    // 统计每条线路的正常与总记录数
+    const countMap = new Map();
+    const now = new Date();
+    if (typeof subsData !== 'undefined' && Array.isArray(subsData)) {
+        subsData.forEach(sub => {
+            const rid = sub.route_id;
+            if (!countMap.has(rid)) countMap.set(rid, { active: 0, total: 0 });
+            const item = countMap.get(rid);
+            item.total += 1;
+            if (sub.status === '正常' && new Date(sub.expire_time) > now) {
+                item.active += 1;
+            }
+        });
+    }
+
+    listEl.innerHTML = routesData.map(r => {
+        const counts = countMap.get(r.id) || { active: 0, total: 0 };
+        const isActive = currentSelectedRouteId === r.id;
+        const tooltip = [
+            r.server_name,
+            r.carrier,
+            r.ip_address || '',
+            `正常 ${counts.active} / 共 ${counts.total} 条记录`
+        ].filter(Boolean).join(' · ');
+
+        return `
+            <div class="nav-item nav-route-item ${isActive ? 'active' : ''}"
+                 data-route-id="${r.id}"
+                 onclick="selectSidebarRoute(${r.id})"
+                 title="${esc(tooltip)}">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="7" rx="2" ry="2"/>
+                    <rect x="2" y="14" width="20" height="7" rx="2" ry="2"/>
+                    <line x1="6" y1="6.5" x2="6.01" y2="6.5"/>
+                    <line x1="6" y1="17.5" x2="6.01" y2="17.5"/>
+                </svg>
+                <span class="nav-route-name">${esc(r.server_name)}</span>
+                <span class="nav-route-count ${counts.active > 0 ? 'has-active' : ''}">${counts.active}</span>
+            </div>`;
+    }).join('');
+}
+
+// 点击左侧（或表格中）的线路，在右侧快捷查看和修改该线路的所有记录
+function selectSidebarRoute(routeId) {
+    const id = Number(routeId);
+    const route = routesData.find(r => r.id === id);
+    if (!route) return;
+
+    currentSelectedRouteId = id;
+
+    // 更新侧边栏高亮状态
+    document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.remove('active'));
+    renderSidebarRoutes();
+
+    // 切换右侧视图到该线路的数据记录页
+    document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+    document.getElementById('pageSubscriptions').classList.add('active');
+
+    // 更新顶部标题
+    document.getElementById('pageTitle').textContent = `${route.server_name} · 线路记录`;
+
+    // 移动端收起抽屉
+    if (typeof closeMobileMenu === 'function') closeMobileMenu();
+
+    // 同步筛选栏为当前线路，重置周期过滤以展示该线路全部记录
+    const cycleEl = document.getElementById('filterCycle');
+    if (cycleEl) cycleEl.value = '';
+    if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
+    const filterRouteEl = document.getElementById('filterRoute');
+    if (filterRouteEl) filterRouteEl.value = String(id);
+
+    // 立即使用本地缓存渲染，再异步刷新最新数据
+    if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
+    if (typeof renderSubscriptionTables === 'function') renderSubscriptionTables();
+    if (typeof loadSubscriptions === 'function') loadSubscriptions();
 }
 
 function getSortedRoutes() {
@@ -169,7 +265,7 @@ function renderRouteTable() {
                 <input type="checkbox" class="row-checkbox" ${checked ? 'checked' : ''} onchange="toggleRouteSelect(${r.id}, this.checked)">
             </td>
             <td><span class="id-badge">${r.id}</span></td>
-            <td><strong>${esc(r.server_name)}</strong></td>
+            <td><span class="route-name-link" onclick="selectSidebarRoute(${r.id})" title="查看和修改该线路的所有记录">${esc(r.server_name)}</span></td>
             <td>${esc(r.carrier)}</td>
             <td>${esc(r.ip_address || '-')}</td>
             <td>${esc(r.protocol_type || '-')}</td>
@@ -267,7 +363,10 @@ document.getElementById('routeForm').addEventListener('submit', async (e) => {
         if (res && res.ok) {
             showToast(id ? '线路已更新' : '线路已添加');
             closeRouteModal();
-            loadRoutes();
+            await loadRoutes();
+            if (id && typeof loadSubscriptions === 'function') {
+                loadSubscriptions();
+            }
         } else {
             const err = await res.json();
             showToast(err.detail || '操作失败', 'error');

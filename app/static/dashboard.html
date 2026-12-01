@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼车管理面板</title>
     <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.01.8">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.02.0">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
 </head>
 <body>
@@ -66,6 +66,14 @@
                         <span>账户设置</span>
                     </div>
                 </div>
+
+                <div class="nav-section nav-routes-section" id="sidebarRoutesSection">
+                    <div class="nav-section-header">
+                        <span class="nav-section-title">线路列表</span>
+                        <span class="nav-route-total" id="sidebarRouteTotal">0</span>
+                    </div>
+                    <div class="sidebar-route-list" id="sidebarRouteList"></div>
+                </div>
             </nav>
 
             <div class="sidebar-footer">
@@ -106,7 +114,7 @@
                     <h1 class="topbar-title" id="pageTitle">线路管理</h1>
                 </div>
                 <div class="topbar-actions">
-                    <span class="topbar-chip" id="appVersionBadge">v1.01</span>
+                    <span class="topbar-chip" id="appVersionBadge">v1.02</span>
                 </div>
             </header>
 
@@ -153,6 +161,26 @@
                 </section>
 
                 <section class="page-section" id="pageSubscriptions">
+                    <div class="route-context-card" id="routeContextCard" style="display:none">
+                        <div class="route-context-main">
+                            <div class="route-context-title-row">
+                                <span class="route-context-id" id="rcRouteId">#0</span>
+                                <h3 class="route-context-name" id="rcServerName">-</h3>
+                                <span class="route-context-carrier" id="rcCarrier">-</span>
+                            </div>
+                            <div class="route-context-meta" id="rcMetaList"></div>
+                        </div>
+                        <div class="route-context-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnEditCurrentRoute">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                编辑线路
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnShowAllSubs">
+                                全部线路记录
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="filter-bar">
                         <div class="filter-bar-inner">
                             <div class="filter-group">
@@ -562,9 +590,9 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/js/dashboard.js?v=1.01.9"></script>
-    <script src="/static/js/routes.js?v=1.01.9"></script>
-    <script src="/static/js/subscriptions.js?v=1.01.9"></script>
-    <script src="/static/js/backup.js?v=1.01.9"></script>
+    <script src="/static/js/dashboard.js?v=1.02.0"></script>
+    <script src="/static/js/routes.js?v=1.02.0"></script>
+    <script src="/static/js/subscriptions.js?v=1.02.0"></script>
+    <script src="/static/js/backup.js?v=1.02.0"></script>
 </body>
 </html>

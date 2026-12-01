@@ -128,12 +128,126 @@ body {
 
 .sidebar-nav {
     flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
-    padding: 16px 10px;
+    padding: 16px 10px 10px;
 }
 
 .nav-section {
-    margin-bottom: 20px;
+    margin-bottom: 18px;
+    flex-shrink: 0;
+}
+
+.nav-routes-section {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    margin-bottom: 0;
+    flex: 1;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+}
+
+.nav-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 10px 8px;
+    flex-shrink: 0;
+}
+
+.nav-section-header .nav-section-title {
+    margin: 0;
+}
+
+.nav-route-total {
+    min-width: 19px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #eff2f6;
+    color: var(--text-soft);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidebar-route-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.sidebar-route-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+.sidebar-route-list::-webkit-scrollbar-thumb {
+    background: #dce2ec;
+    border-radius: 999px;
+}
+
+.nav-item.nav-route-item {
+    height: 35px;
+    padding: 0 10px;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 3px;
+}
+
+.nav-item.nav-route-item svg {
+    width: 15px;
+    height: 15px;
+    opacity: 0.85;
+}
+
+.nav-route-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.nav-route-count {
+    flex-shrink: 0;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #f1f3f7;
+    color: var(--text-mute);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.nav-route-count.has-active {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+}
+
+.nav-item.nav-route-item.active .nav-route-count {
+    background: rgba(255, 255, 255, 0.16);
+    color: #f5f7fb;
+    border-color: transparent;
+}
+
+.sidebar-route-empty {
+    padding: 14px 10px;
+    font-size: 12px;
+    color: var(--text-mute);
+    text-align: center;
 }
 
 .nav-section-title {
@@ -343,9 +457,19 @@ body {
 
     .app-layout.sidebar-collapsed .brand-text,
     .app-layout.sidebar-collapsed .nav-section-title,
+    .app-layout.sidebar-collapsed .nav-section-header,
+    .app-layout.sidebar-collapsed .sidebar-route-empty,
     .app-layout.sidebar-collapsed .nav-item span,
     .app-layout.sidebar-collapsed .user-info {
         display: none;
+    }
+
+    .app-layout.sidebar-collapsed .nav-routes-section {
+        padding-top: 10px;
+    }
+
+    .app-layout.sidebar-collapsed .sidebar-route-list {
+        padding-right: 0;
     }
 
     .app-layout.sidebar-collapsed .sidebar-nav {
@@ -470,11 +594,107 @@ body {
 
 .table-card,
 .filter-bar,
+.route-context-card,
 .settings-card {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
+}
+
+.route-context-card {
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.route-context-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1;
+}
+
+.route-context-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.route-context-id {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-mute);
+    background: #f2f4f8;
+    padding: 2px 7px;
+    border-radius: 6px;
+}
+
+.route-context-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.route-context-carrier {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-soft);
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+
+.route-context-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.rc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-soft);
+    background: #f7f8fb;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 8px;
+}
+
+.rc-chip strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.route-context-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.route-name-link {
+    color: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+    border-bottom: 1px dashed transparent;
+    transition: color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.route-name-link:hover {
+    color: #2d5bbf;
+    border-bottom-color: #2d5bbf;
 }
 
 .table-card {

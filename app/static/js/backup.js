@@ -197,10 +197,13 @@ restoreBtn.addEventListener('click', () => {
                 fileInput.value = '';
                 setSelectedBackupFile(null);
 
-                // 刷新当前用户信息、备份统计以及内存中的线路数据
+                // 刷新当前用户信息、备份统计以及内存中的线路与订阅数据
                 await loadUserInfo();
                 await loadBackupInfo();
                 await loadRoutes();
+                if (typeof loadSubscriptions === 'function') {
+                    await loadSubscriptions();
+                }
             } catch (e) {
                 showToast('上传恢复失败，请检查文件或网络', 'error');
                 restoreBtn.disabled = false;

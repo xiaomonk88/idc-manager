@@ -24,6 +24,7 @@ async function loadSubscriptions() {
         if (res && res.ok) {
             subsData = await res.json();
             updateFilterRouteOptions();
+            renderRouteContextCard();
             renderSubscriptionTables();
         }
     } catch (e) {
@@ -31,7 +32,42 @@ async function loadSubscriptions() {
     }
 }
 
-// ========== 筛选功能 ==========
+// ========== 筛选与单线路详情头 ==========
+
+// 渲染当前选中线路的顶部概览卡片（方便快捷查看和编辑线路本身）
+function renderRouteContextCard() {
+    const card = document.getElementById('routeContextCard');
+    if (!card) return;
+
+    const routeId = currentSelectedRouteId || Number(document.getElementById('filterRoute').value) || null;
+    const route = routeId ? routesData.find(r => r.id === routeId) : null;
+
+    if (!route) {
+        card.style.display = 'none';
+        return;
+    }
+
+    card.style.display = 'flex';
+    document.getElementById('rcRouteId').textContent = `#${route.id}`;
+    document.getElementById('rcServerName').textContent = route.server_name || '-';
+    document.getElementById('rcCarrier').textContent = route.carrier || '-';
+
+    const chips = [];
+    if (route.ip_address) chips.push(`<span class="rc-chip">IP <strong>${esc(route.ip_address)}</strong></span>`);
+    if (route.protocol_type) chips.push(`<span class="rc-chip">网络 <strong>${esc(route.protocol_type)}</strong></span>`);
+    if (route.network_type) chips.push(`<span class="rc-chip">类型 <strong>${esc(route.network_type)}</strong></span>`);
+    if (route.speed) chips.push(`<span class="rc-chip">网速 <strong>${esc(route.speed)}</strong></span>`);
+    if (route.location) chips.push(`<span class="rc-chip">位置 <strong>${esc(route.location)}</strong></span>`);
+    if (route.vendor_url) {
+        chips.push(`<span class="rc-chip">商家 <a href="${esc(route.vendor_url)}" target="_blank" rel="noopener" class="link-url" title="${esc(route.vendor_url)}">${esc(truncateUrl(route.vendor_url))}</a></span>`);
+    }
+    document.getElementById('rcMetaList').innerHTML = chips.join('');
+
+    const subPage = document.getElementById('pageSubscriptions');
+    if (subPage && subPage.classList.contains('active')) {
+        document.getElementById('pageTitle').textContent = `${route.server_name} · 线路记录`;
+    }
+}
 
 // 更新筛选栏线路下拉选项
 function updateFilterRouteOptions() {
@@ -39,17 +75,15 @@ function updateFilterRouteOptions() {
     const currentVal = select.value;
     select.innerHTML = '<option value="">全部线路</option>';
 
-    // 从订阅数据中提取所有出现过的线路
     const routeMap = new Map();
+    // 优先按 routesData 顺序展示最新线路信息
+    routesData.forEach(r => {
+        routeMap.set(r.id, `${r.server_name} - ${r.carrier}`);
+    });
+    // 补充订阅数据中出现过的线路
     subsData.forEach(sub => {
         if (sub.route && !routeMap.has(sub.route_id)) {
             routeMap.set(sub.route_id, `${sub.route.server_name} - ${sub.route.carrier}`);
-        }
-    });
-    // 补充 routesData 中的线路
-    routesData.forEach(r => {
-        if (!routeMap.has(r.id)) {
-            routeMap.set(r.id, `${r.server_name} - ${r.carrier}`);
         }
     });
 
@@ -60,13 +94,15 @@ function updateFilterRouteOptions() {
         select.appendChild(opt);
     });
 
-    if (currentVal) select.value = currentVal;
+    const targetVal = currentSelectedRouteId ? String(currentSelectedRouteId) : currentVal;
+    if (targetVal) select.value = targetVal;
 }
 
 // 获取当前筛选条件
 function getFilterValues() {
+    const selectVal = document.getElementById('filterRoute').value;
     return {
-        routeId: document.getElementById('filterRoute').value,
+        routeId: currentSelectedRouteId ? String(currentSelectedRouteId) : selectVal,
         cycle: document.getElementById('filterCycle').value
     };
 }
@@ -81,14 +117,54 @@ function applyFilter(subs) {
     });
 }
 
-// 绑定筛选事件
-document.getElementById('filterRoute').addEventListener('change', renderSubscriptionTables);
-document.getElementById('filterCycle').addEventListener('change', renderSubscriptionTables);
-document.getElementById('btnResetFilter').addEventListener('click', () => {
+function resetToAllSubscriptions() {
     document.getElementById('filterRoute').value = '';
     document.getElementById('filterCycle').value = '';
+    currentSelectedRouteId = null;
+
+    document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.remove('active'));
+    const navSub = document.getElementById('navSubscriptions');
+    if (navSub) navSub.classList.add('active');
+    document.getElementById('pageTitle').textContent = '数据管理';
+
+    if (typeof renderSidebarRoutes === 'function') renderSidebarRoutes();
+    renderRouteContextCard();
+    renderSubscriptionTables();
+}
+
+// 绑定筛选与线路详情卡片事件
+document.getElementById('filterRoute').addEventListener('change', (e) => {
+    const val = e.target.value;
+    currentSelectedRouteId = val ? Number(val) : null;
+
+    document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.remove('active'));
+    if (!currentSelectedRouteId) {
+        const navSub = document.getElementById('navSubscriptions');
+        if (navSub) navSub.classList.add('active');
+        document.getElementById('pageTitle').textContent = '数据管理';
+    }
+
+    if (typeof renderSidebarRoutes === 'function') renderSidebarRoutes();
+    renderRouteContextCard();
     renderSubscriptionTables();
 });
+document.getElementById('filterCycle').addEventListener('change', renderSubscriptionTables);
+document.getElementById('btnResetFilter').addEventListener('click', resetToAllSubscriptions);
+
+const btnShowAllSubs = document.getElementById('btnShowAllSubs');
+if (btnShowAllSubs) {
+    btnShowAllSubs.addEventListener('click', resetToAllSubscriptions);
+}
+
+const btnEditCurrentRoute = document.getElementById('btnEditCurrentRoute');
+if (btnEditCurrentRoute) {
+    btnEditCurrentRoute.addEventListener('click', () => {
+        const rid = currentSelectedRouteId || Number(document.getElementById('filterRoute').value);
+        if (rid && typeof editRoute === 'function') {
+            editRoute(rid);
+        }
+    });
+}
 
 // ========== 表格排序 ==========
 
@@ -230,6 +306,10 @@ function renderSubscriptionTables() {
 
     syncSubSelectionUI(true);
     syncSubSelectionUI(false);
+
+    if (typeof renderSidebarRoutes === 'function') {
+        renderSidebarRoutes();
+    }
 }
 
 function syncSubSelectionUI(isActive) {
@@ -640,8 +720,12 @@ document.getElementById('btnAddSub').addEventListener('click', () => {
     const min = String(now.getMinutes()).padStart(2, '0');
     document.getElementById('joinTime').value = `${y}-${m}-${d}T${h}:${min}`;
 
-    // 加载线路选项
+    // 加载线路选项，若当前正在查看某条线路则自动预选该线路
     loadRouteOptions();
+    const preselectRouteId = currentSelectedRouteId || document.getElementById('filterRoute').value;
+    if (preselectRouteId) {
+        document.getElementById('subRouteId').value = String(preselectRouteId);
+    }
 
     // 自动算到期时间
     calcExpireTime();

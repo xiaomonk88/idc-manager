@@ -72,6 +72,9 @@ document.getElementById('confirmOkBtn').addEventListener('click', () => {
     closeConfirm();
 });
 
+// 当前在侧边栏选中的线路 ID（null 表示未单独选中某条线路）
+let currentSelectedRouteId = null;
+
 // ========== 页面初始化 ==========
 document.addEventListener('DOMContentLoaded', () => {
     const token = getToken();
@@ -102,8 +105,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // 账号设置
     initSettings();
 
-    // 加载线路数据
+    // 加载线路与订阅数据（用于动态渲染侧边栏线路及记录数）
     loadRoutes();
+    if (typeof loadSubscriptions === 'function') {
+        loadSubscriptions();
+    }
 });
 
 // 加载应用版本号
@@ -151,6 +157,12 @@ function initNavigation() {
         item.addEventListener('click', () => {
             const page = item.dataset.page;
 
+            // 切回主导航时清空单线路选中状态
+            currentSelectedRouteId = null;
+            if (typeof renderSidebarRoutes === 'function') {
+                renderSidebarRoutes();
+            }
+
             // 更新导航高亮
             navItems.forEach(n => n.classList.remove('active'));
             item.classList.add('active');
@@ -167,7 +179,12 @@ function initNavigation() {
 
             // 加载对应数据
             if (page === 'routes') loadRoutes();
-            if (page === 'subscriptions') loadSubscriptions();
+            if (page === 'subscriptions') {
+                const filterRouteEl = document.getElementById('filterRoute');
+                if (filterRouteEl) filterRouteEl.value = '';
+                if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
+                loadSubscriptions();
+            }
             if (page === 'backup' && typeof loadBackupInfo === 'function') loadBackupInfo();
         });
     });
