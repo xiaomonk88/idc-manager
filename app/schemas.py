@@ -82,6 +82,7 @@ class SubscriptionCreate(BaseModel):
     expire_time: datetime
     payment_method: Optional[str] = None
     status: str = "正常"
+    no_renew: bool = False
     remark: Optional[str] = None
 
 
@@ -98,6 +99,7 @@ class SubscriptionUpdate(BaseModel):
     expire_time: Optional[datetime] = None
     payment_method: Optional[str] = None
     status: Optional[str] = None
+    no_renew: Optional[bool] = None
     remark: Optional[str] = None
 
 
@@ -115,6 +117,7 @@ class SubscriptionResponse(BaseModel):
     expire_time: datetime
     payment_method: Optional[str] = None
     status: str
+    no_renew: bool = False
     remark: Optional[str] = None
     cancelled_at: Optional[datetime] = None
     created_at: Optional[datetime] = None

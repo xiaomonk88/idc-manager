@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, DateTime, Text, ForeignKey
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, Text, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -52,6 +52,7 @@ class Subscription(Base):
     expire_time = Column(DateTime, nullable=False)             # 到期时间
     payment_method = Column(String(20), nullable=True)         # 付款方式
     status = Column(String(20), nullable=False, default="正常") # 状态：正常/已取消
+    no_renew = Column(Boolean, nullable=False, default=False)  # 到期不续标记
     remark = Column(Text, nullable=True)                       # 备注
     cancelled_at = Column(DateTime, nullable=True)             # 取消时刻（用于已取消列表排序）
     created_at = Column(DateTime, default=datetime.utcnow)

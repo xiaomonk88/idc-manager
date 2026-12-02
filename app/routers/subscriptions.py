@@ -174,3 +174,21 @@ def restore_subscription(
     sub.cancelled_at = None
     db.commit()
     return {"message": "订阅已恢复"}
+
+
+@router.post("/{sub_id}/toggle-no-renew", response_model=SubscriptionResponse)
+def toggle_no_renew(
+    sub_id: int,
+    admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """切换订阅记录的「到期不续」标记"""
+    sub = db.query(Subscription).options(
+        joinedload(Subscription.route)
+    ).filter(Subscription.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="订阅不存在")
+    sub.no_renew = not bool(sub.no_renew)
+    db.commit()
+    db.refresh(sub)
+    return sub

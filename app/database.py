@@ -30,6 +30,8 @@ def migrate_subscription_columns():
                 "UPDATE subscriptions SET cancelled_at = updated_at "
                 "WHERE status = '已取消' AND cancelled_at IS NULL"
             ))
+        if "no_renew" not in columns:
+            conn.execute(text("ALTER TABLE subscriptions ADD COLUMN no_renew BOOLEAN NOT NULL DEFAULT 0"))
 
 
 def get_db():

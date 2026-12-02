@@ -977,6 +977,48 @@ td.td-actions .btn + .btn {
     margin-left: 4px;
 }
 
+td.td-actions .btn.btn-no-renew {
+    width: auto;
+    padding: 0 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+td.td-actions .btn.btn-no-renew:hover {
+    color: #d92d20;
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+}
+
+td.td-actions .btn.btn-no-renew.active {
+    background: #d92d20;
+    color: #ffffff;
+    border-color: #d92d20;
+}
+
+td.td-actions .btn.btn-no-renew.active:hover {
+    background: #b42318;
+    border-color: #b42318;
+    color: #ffffff;
+}
+
+tbody tr.row-no-renew td:not(.td-actions),
+tbody tr.row-no-renew td:not(.td-actions) strong,
+tbody tr.row-no-renew .id-badge,
+tbody tr.row-no-renew .time-safe,
+tbody tr.row-no-renew .time-warning,
+tbody tr.row-no-renew .time-danger,
+tbody tr.row-no-renew .time-expired {
+    color: #d92d20 !important;
+}
+
+tbody tr.row-no-renew .status-badge {
+    color: #d92d20;
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+}
+
 .link-url {
     font-family: inherit;
     font-size: 13px;

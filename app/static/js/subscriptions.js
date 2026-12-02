@@ -446,10 +446,15 @@ function renderSubTable(tbodyId, subs, isActive) {
             ? '<span class="status-badge active"><span class="dot"></span>正常</span>'
             : '<span class="status-badge cancelled"><span class="dot"></span>已取消</span>';
 
+        const isNoRenew = Boolean(sub.no_renew);
+        const noRenewBtn = `
+            <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击恢复默认颜色' : '标记为到期不续（整行标红）'}">到期不续</button>`;
+
         // 操作按钮
         let actions = '';
         if (isActive) {
             actions = `
+                ${noRenewBtn}
                 <button class="btn btn-secondary btn-sm" onclick="copySub(${sub.id})" title="复制">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
@@ -461,6 +466,7 @@ function renderSubTable(tbodyId, subs, isActive) {
                 </button>`;
         } else {
             actions = `
+                ${noRenewBtn}
                 <button class="btn btn-secondary btn-sm" onclick="copySub(${sub.id})" title="复制">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
@@ -477,9 +483,13 @@ function renderSubTable(tbodyId, subs, isActive) {
 
         const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
         const checked = selectedSet.has(sub.id);
+        const rowClasses = [
+            checked ? 'row-selected' : '',
+            isNoRenew ? 'row-no-renew' : ''
+        ].filter(Boolean).join(' ');
 
         return `
-            <tr data-id="${sub.id}" class="${checked ? 'row-selected' : ''}">
+            <tr data-id="${sub.id}" class="${rowClasses}">
                 <td class="td-check">
                     <input type="checkbox" class="row-checkbox" ${checked ? 'checked' : ''} onchange="toggleSubSelect(${sub.id}, this.checked, ${isActive})">
                 </td>
@@ -887,6 +897,29 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {
         showToast('操作失败', 'error');
     }
 });
+
+// 切换「到期不续」标记（点一下整行变红，再点一下复原，并持久化到数据库）
+async function toggleNoRenew(id) {
+    const sub = subsData.find(s => s.id === id);
+    if (!sub) return;
+
+    const prev = Boolean(sub.no_renew);
+    sub.no_renew = !prev;
+    renderSubscriptionTables();
+
+    try {
+        const res = await apiRequest(`/api/subscriptions/${id}/toggle-no-renew`, { method: 'POST' });
+        if (!res || !res.ok) {
+            sub.no_renew = prev;
+            renderSubscriptionTables();
+            showToast('更新到期不续状态失败', 'error');
+        }
+    } catch (e) {
+        sub.no_renew = prev;
+        renderSubscriptionTables();
+        showToast('更新到期不续状态失败', 'error');
+    }
+}
 
 // 取消订阅
 function cancelSub(id) {
