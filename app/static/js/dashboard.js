@@ -55,9 +55,11 @@ function showToast(message, type = 'success') {
 // 确认对话框
 let confirmCallback = null;
 
-function showConfirm(title, message, callback) {
+function showConfirm(title, message, callback, okBtnClass = 'btn-danger') {
     document.getElementById('confirmTitle').textContent = title;
     document.getElementById('confirmMessage').textContent = message;
+    const okBtn = document.getElementById('confirmOkBtn');
+    okBtn.className = `btn ${okBtnClass}`;
     document.getElementById('confirmOverlay').classList.add('show');
     confirmCallback = callback;
 }
@@ -68,8 +70,9 @@ function closeConfirm() {
 }
 
 document.getElementById('confirmOkBtn').addEventListener('click', () => {
-    if (confirmCallback) confirmCallback();
+    const cb = confirmCallback;
     closeConfirm();
+    if (cb) cb();
 });
 
 // 当前在侧边栏选中的线路 ID（null 表示未单独选中某条线路）

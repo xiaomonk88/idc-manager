@@ -443,10 +443,10 @@ function renderSubTable(tbodyId, subs, isActive) {
 
         const isNoRenew = Boolean(sub.no_renew);
 
-        // 状态标签：勾选「到期不续」时仅在状态栏显示黄色标记，再点复原
+        // 状态标签：勾选「不续」时仅在状态栏显示黄色标记，再点复原
         let statusBadge;
         if (isNoRenew) {
-            statusBadge = '<span class="status-badge no-renew"><span class="dot"></span>到期不续</span>';
+            statusBadge = '<span class="status-badge no-renew"><span class="dot"></span>不续</span>';
         } else if (sub.status === '正常') {
             statusBadge = '<span class="status-badge active"><span class="dot"></span>正常</span>';
         } else {
@@ -454,7 +454,7 @@ function renderSubTable(tbodyId, subs, isActive) {
         }
 
         const noRenewBtn = `
-            <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击恢复原状态' : '标记状态为到期不续（黄色）'}">到期不续</button>`;
+            <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击取消不续标记' : '标记状态为不续（黄色）'}">不续</button>`;
 
         // 操作按钮
         let actions = '';
@@ -900,27 +900,37 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {
     }
 });
 
-// 切换「到期不续」标记（点一下整行变红，再点一下复原，并持久化到数据库）
-async function toggleNoRenew(id) {
+// 切换「不续」标记（弹框确认防误触，确认后更新状态并持久化到数据库）
+function toggleNoRenew(id) {
     const sub = subsData.find(s => s.id === id);
     if (!sub) return;
 
     const prev = Boolean(sub.no_renew);
-    sub.no_renew = !prev;
-    renderSubscriptionTables();
+    const userLabel = sub.tg_username || sub.ns_username || ('ID:' + sub.id);
+    const title = prev ? '取消不续标记' : '确认标记不续';
+    const message = prev
+        ? `确定要取消「${userLabel}」的「不续」标记并恢复原状态吗？`
+        : `确定要将「${userLabel}」标记为「不续」吗？`;
 
-    try {
-        const res = await apiRequest(`/api/subscriptions/${id}/toggle-no-renew`, { method: 'POST' });
-        if (!res || !res.ok) {
+    showConfirm(title, message, async () => {
+        sub.no_renew = !prev;
+        renderSubscriptionTables();
+
+        try {
+            const res = await apiRequest(`/api/subscriptions/${id}/toggle-no-renew`, { method: 'POST' });
+            if (res && res.ok) {
+                showToast(sub.no_renew ? '已标记为不续' : '已恢复原状态');
+            } else {
+                sub.no_renew = prev;
+                renderSubscriptionTables();
+                showToast('更新不续状态失败', 'error');
+            }
+        } catch (e) {
             sub.no_renew = prev;
             renderSubscriptionTables();
-            showToast('更新到期不续状态失败', 'error');
+            showToast('更新不续状态失败', 'error');
         }
-    } catch (e) {
-        sub.no_renew = prev;
-        renderSubscriptionTables();
-        showToast('更新到期不续状态失败', 'error');
-    }
+    });
 }
 
 // 取消订阅

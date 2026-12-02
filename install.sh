@@ -384,7 +384,7 @@ EOF
   SERVER_IP="$(curl -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo '127.0.0.1')"
 
   echo ""
-  ok "Pinche / IDC 管理面板 (v1.04) 部署完成！"
+  ok "Pinche / IDC 管理面板 (v1.05) 部署完成！"
   echo -e "------------------------------------------------"
   echo -e " 实例容器: ${CYAN}${CONTAINER_NAME}${NC}"
   echo -e " 数据目录: ${INSTALL_DIR}/data"

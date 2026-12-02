@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -33,8 +35,22 @@ def init_default_admin():
 
 init_default_admin()
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    scheduler_task = asyncio.create_task(backup.backup_scheduler_loop())
+    try:
+        yield
+    finally:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
+
+
 # 创建 FastAPI 应用
-app = FastAPI(title="拼车管理面板", version=APP_VERSION)
+app = FastAPI(title="拼车管理面板", version=APP_VERSION, lifespan=lifespan)
 
 # 注册路由
 app.include_router(auth.router)

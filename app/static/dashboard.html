@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼车管理面板</title>
     <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.04.0">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.05.0">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
 </head>
 <body>
@@ -114,7 +114,7 @@
                     <h1 class="topbar-title" id="pageTitle">线路管理</h1>
                 </div>
                 <div class="topbar-actions">
-                    <span class="topbar-chip" id="appVersionBadge">v1.04</span>
+                    <span class="topbar-chip" id="appVersionBadge">v1.05</span>
                 </div>
             </header>
 
@@ -307,7 +307,7 @@
                     <div class="backup-grid">
                         <div class="settings-card backup-card">
                             <h3>导出数据备份</h3>
-                            <p class="backup-desc">将当前所有线路与拼车订阅记录生成一致性快照并下载到本地电脑，可用于日常归档或跨服务器迁移。</p>
+                            <p class="backup-desc">将当前所有线路与拼车订阅记录生成一致性快照，可立即保存到下方备份列表或下载到本地电脑。</p>
 
                             <div class="backup-stats">
                                 <div class="backup-stat-item">
@@ -329,13 +329,67 @@
                             </div>
 
                             <div class="backup-actions">
-                                <button type="button" class="btn btn-primary" id="btnDownloadBackup">
+                                <button type="button" class="btn btn-primary" id="btnCreateServerBackup">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                                        <polyline points="17 21 17 13 7 13 7 21"/>
+                                        <polyline points="7 3 7 8 15 8"/>
+                                    </svg>
+                                    立即备份到列表
+                                </button>
+                                <button type="button" class="btn btn-secondary" id="btnDownloadBackup">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                                         <polyline points="7 10 12 15 17 10"/>
                                         <line x1="12" y1="15" x2="12" y2="3"/>
                                     </svg>
-                                    下载数据库备份 (.db)
+                                    下载到本地 (.db)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="settings-card backup-card">
+                            <div class="backup-card-head">
+                                <h3>每日定时备份</h3>
+                                <span class="status-badge cancelled" id="autoBackupStatusBadge"><span class="dot"></span>未开启</span>
+                            </div>
+                            <p class="backup-desc">设定每日自动备份时间（北京时间），到达设定时间后系统自动生成快照并保存到下方备份列表。</p>
+
+                            <label class="checkbox-row schedule-toggle-row" for="autoBackupEnabled">
+                                <input type="checkbox" id="autoBackupEnabled">
+                                <span><strong>开启每日自动备份</strong></span>
+                            </label>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="autoBackupTime">每日备份时间（北京时间）</label>
+                                    <input type="time" id="autoBackupTime" value="03:00" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="autoBackupKeepCount">自动备份保留份数</label>
+                                    <select id="autoBackupKeepCount">
+                                        <option value="7">保留最近 7 份</option>
+                                        <option value="15">保留最近 15 份</option>
+                                        <option value="30" selected>保留最近 30 份</option>
+                                        <option value="60">保留最近 60 份</option>
+                                        <option value="90">保留最近 90 份</option>
+                                        <option value="0">不限制（全部保留）</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="backup-schedule-meta">
+                                <span>上次自动备份：</span>
+                                <strong id="lastAutoBackupTime">暂无记录</strong>
+                            </div>
+
+                            <div class="backup-actions">
+                                <button type="button" class="btn btn-primary" id="btnSaveSchedule">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"/>
+                                        <polyline points="12 6 12 12 16 14"/>
+                                    </svg>
+                                    保存定时设置
                                 </button>
                             </div>
                         </div>
@@ -373,6 +427,40 @@
                                     上传并恢复数据
                                 </button>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="table-card backup-files-card">
+                        <div class="table-header">
+                            <h3>
+                                备份文件列表
+                                <span class="count-badge" id="backupFilesCount">0</span>
+                            </h3>
+                            <div class="table-header-actions">
+                                <label class="checkbox-row backup-list-keep-admin" for="listKeepAdminCheckbox">
+                                    <input type="checkbox" id="listKeepAdminCheckbox" checked>
+                                    <span>恢复时保留当前管理员账号与密码</span>
+                                </label>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshBackupList">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                                    刷新列表
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-wrapper">
+                            <table id="backupFilesTable">
+                                <thead>
+                                    <tr>
+                                        <th>备份文件名</th>
+                                        <th>类型</th>
+                                        <th>备份时间（北京时间）</th>
+                                        <th>数据内容</th>
+                                        <th>文件大小</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="backupFilesTableBody"></tbody>
+                            </table>
                         </div>
                     </div>
                 </section>
@@ -590,9 +678,9 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/js/dashboard.js?v=1.04.0"></script>
-    <script src="/static/js/routes.js?v=1.04.0"></script>
-    <script src="/static/js/subscriptions.js?v=1.04.0"></script>
-    <script src="/static/js/backup.js?v=1.04.0"></script>
+    <script src="/static/js/dashboard.js?v=1.05.0"></script>
+    <script src="/static/js/routes.js?v=1.05.0"></script>
+    <script src="/static/js/subscriptions.js?v=1.05.0"></script>
+    <script src="/static/js/backup.js?v=1.05.0"></script>
 </body>
 </html>
