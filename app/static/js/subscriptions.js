@@ -441,14 +441,20 @@ function renderSubTable(tbodyId, subs, isActive) {
         // 计算剩余价值
         const remainValue = calcRemainingValue(sub.price, sub.billing_cycle, expireTime, now, joinTime);
 
-        // 状态标签
-        const statusBadge = sub.status === '正常'
-            ? '<span class="status-badge active"><span class="dot"></span>正常</span>'
-            : '<span class="status-badge cancelled"><span class="dot"></span>已取消</span>';
-
         const isNoRenew = Boolean(sub.no_renew);
+
+        // 状态标签：勾选「到期不续」时仅在状态栏显示黄色标记，再点复原
+        let statusBadge;
+        if (isNoRenew) {
+            statusBadge = '<span class="status-badge no-renew"><span class="dot"></span>到期不续</span>';
+        } else if (sub.status === '正常') {
+            statusBadge = '<span class="status-badge active"><span class="dot"></span>正常</span>';
+        } else {
+            statusBadge = '<span class="status-badge cancelled"><span class="dot"></span>已取消</span>';
+        }
+
         const noRenewBtn = `
-            <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击恢复默认颜色' : '标记为到期不续（整行标红）'}">到期不续</button>`;
+            <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击恢复原状态' : '标记状态为到期不续（黄色）'}">到期不续</button>`;
 
         // 操作按钮
         let actions = '';
@@ -483,13 +489,9 @@ function renderSubTable(tbodyId, subs, isActive) {
 
         const selectedSet = isActive ? selectedActiveSubIds : selectedCancelledSubIds;
         const checked = selectedSet.has(sub.id);
-        const rowClasses = [
-            checked ? 'row-selected' : '',
-            isNoRenew ? 'row-no-renew' : ''
-        ].filter(Boolean).join(' ');
 
         return `
-            <tr data-id="${sub.id}" class="${rowClasses}">
+            <tr data-id="${sub.id}" class="${checked ? 'row-selected' : ''}">
                 <td class="td-check">
                     <input type="checkbox" class="row-checkbox" ${checked ? 'checked' : ''} onchange="toggleSubSelect(${sub.id}, this.checked, ${isActive})">
                 </td>
@@ -498,7 +500,7 @@ function renderSubTable(tbodyId, subs, isActive) {
                 <td>${esc(sub.tg_username || '-')}</td>
                 <td>${esc(sub.ns_username || '-')}</td>
                 <td>${esc(sub.ns_level || '-')}</td>
-                <td>${esc(sub.config || '-')}</td>
+                <td class="td-config">${sub.config ? `<div class="config-cell" title="${esc(sub.config)}（点击展开/收起）" onclick="this.classList.toggle('expanded')">${esc(sub.config)}</div>` : '-'}</td>
                 <td>${esc(sub.ip_address || '-')}</td>
                 <td>¥${sub.price}</td>
                 <td>${joinTimeStr}</td>
@@ -508,7 +510,7 @@ function renderSubTable(tbodyId, subs, isActive) {
                 <td>¥${remainValue}</td>
                 <td>${esc(sub.payment_method || '-')}</td>
                 <td>${statusBadge}</td>
-                <td>${esc(sub.remark || '-')}</td>
+                <td class="td-remark">${sub.remark ? `<div class="remark-cell" title="${esc(sub.remark)}（点击展开/收起）" onclick="this.classList.toggle('expanded')">${esc(sub.remark)}</div>` : '-'}</td>
                 <td class="td-actions">${actions}</td>
             </tr>`;
     }).join('');

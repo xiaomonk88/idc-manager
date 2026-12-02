@@ -962,7 +962,69 @@ td.td-actions {
     width: 1%;
     white-space: nowrap;
     text-align: right;
+    padding-left: 10px;
     padding-right: 14px;
+    position: sticky;
+    right: 0;
+}
+
+thead th:last-child {
+    z-index: 3;
+    background: var(--surface-soft);
+    box-shadow: -1px 0 0 var(--line), -6px 0 12px -6px rgba(16, 24, 40, 0.08);
+}
+
+td.td-actions {
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: -1px 0 0 #eef1f5, -6px 0 12px -6px rgba(16, 24, 40, 0.08);
+}
+
+tbody tr:hover td.td-actions {
+    background: #f9fafc;
+}
+
+tbody tr.row-selected td.td-actions {
+    background: #f0f4ff;
+}
+
+tbody tr.row-selected:hover td.td-actions {
+    background: #e8eeff;
+}
+
+tfoot td:last-child {
+    position: sticky;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    background: #fbfcfe;
+    box-shadow: -1px 0 0 var(--line), -6px 0 12px -6px rgba(16, 24, 40, 0.08);
+}
+
+td.td-config,
+td.td-remark {
+    max-width: 180px;
+}
+
+.config-cell,
+.remark-cell {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.config-cell {
+    max-width: 130px;
+}
+
+.config-cell.expanded,
+.remark-cell.expanded {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: visible;
+    line-height: 1.45;
 }
 
 td.td-actions .btn {
@@ -986,37 +1048,21 @@ td.td-actions .btn.btn-no-renew {
 }
 
 td.td-actions .btn.btn-no-renew:hover {
-    color: #d92d20;
-    border-color: var(--danger-border);
-    background: var(--danger-bg);
+    color: #92400e;
+    border-color: #facc15;
+    background: #fef9c3;
 }
 
 td.td-actions .btn.btn-no-renew.active {
-    background: #d92d20;
-    color: #ffffff;
-    border-color: #d92d20;
+    background: #fde047;
+    color: #854d0e;
+    border-color: #eab308;
 }
 
 td.td-actions .btn.btn-no-renew.active:hover {
-    background: #b42318;
-    border-color: #b42318;
-    color: #ffffff;
-}
-
-tbody tr.row-no-renew td:not(.td-actions),
-tbody tr.row-no-renew td:not(.td-actions) strong,
-tbody tr.row-no-renew .id-badge,
-tbody tr.row-no-renew .time-safe,
-tbody tr.row-no-renew .time-warning,
-tbody tr.row-no-renew .time-danger,
-tbody tr.row-no-renew .time-expired {
-    color: #d92d20 !important;
-}
-
-tbody tr.row-no-renew .status-badge {
-    color: #d92d20;
-    background: var(--danger-bg);
-    border-color: var(--danger-border);
+    background: #facc15;
+    border-color: #ca8a04;
+    color: #713f12;
 }
 
 .link-url {
@@ -1064,6 +1110,16 @@ tbody tr.row-no-renew .status-badge {
     color: var(--danger);
     background: var(--danger-bg);
     border-color: var(--danger-border);
+}
+
+.status-badge.no-renew {
+    color: #92400e;
+    background: #fef08a;
+    border-color: #facc15;
+}
+
+.status-badge.no-renew .dot {
+    background: #eab308;
 }
 
 .time-safe { color: var(--success); font-weight: 700; }
