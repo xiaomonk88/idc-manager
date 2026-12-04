@@ -2,7 +2,7 @@ import os
 import secrets
 
 # 应用版本
-APP_VERSION = "1.05"
+APP_VERSION = "1.06"
 
 # 数据库配置
 DATABASE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")

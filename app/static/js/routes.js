@@ -20,9 +20,10 @@ async function loadRoutes() {
             Array.from(selectedRouteIds).forEach(id => {
                 if (!validIds.has(id)) selectedRouteIds.delete(id);
             });
-            if (currentSelectedRouteId !== null && !validIds.has(currentSelectedRouteId)) {
-                currentSelectedRouteId = null;
-            }
+            Array.from(sidebarSelectedRouteIds).forEach(id => {
+                if (!validIds.has(id)) sidebarSelectedRouteIds.delete(id);
+            });
+            syncCurrentSelectedRouteId();
             renderRouteTable();
             renderSidebarRoutes();
             if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
@@ -33,7 +34,24 @@ async function loadRoutes() {
     }
 }
 
-// 动态渲染左侧边栏的线路列表
+function syncSidebarCheckAllUI() {
+    const checkAll = document.getElementById('checkAllSidebarRoutes');
+    const clearBtn = document.getElementById('btnClearSidebarRoutes');
+    const total = routesData.length;
+    const selectedCount = sidebarSelectedRouteIds.size;
+
+    if (checkAll) {
+        checkAll.disabled = total === 0;
+        checkAll.checked = total > 0 && selectedCount === total;
+        checkAll.indeterminate = selectedCount > 0 && selectedCount < total;
+    }
+    if (clearBtn) {
+        clearBtn.style.display = selectedCount > 0 ? 'inline-flex' : 'none';
+        clearBtn.textContent = selectedCount > 1 ? `清空(${selectedCount})` : '清空';
+    }
+}
+
+// 动态渲染左侧边栏的线路列表（带多选框）
 function renderSidebarRoutes() {
     const listEl = document.getElementById('sidebarRouteList');
     const totalEl = document.getElementById('sidebarRouteTotal');
@@ -43,6 +61,7 @@ function renderSidebarRoutes() {
 
     if (routesData.length === 0) {
         listEl.innerHTML = '<div class="sidebar-route-empty">暂无线路</div>';
+        syncSidebarCheckAllUI();
         return;
     }
 
@@ -63,7 +82,7 @@ function renderSidebarRoutes() {
 
     listEl.innerHTML = routesData.map(r => {
         const counts = countMap.get(r.id) || { active: 0, total: 0 };
-        const isActive = currentSelectedRouteId === r.id;
+        const isSelected = sidebarSelectedRouteIds.has(r.id);
         const tooltip = [
             r.server_name,
             r.carrier,
@@ -72,10 +91,15 @@ function renderSidebarRoutes() {
         ].filter(Boolean).join(' · ');
 
         return `
-            <div class="nav-item nav-route-item ${isActive ? 'active' : ''}"
+            <div class="nav-item nav-route-item ${isSelected ? 'active' : ''}"
                  data-route-id="${r.id}"
                  onclick="selectSidebarRoute(${r.id})"
                  title="${esc(tooltip)}">
+                <input type="checkbox"
+                       class="sidebar-route-checkbox"
+                       ${isSelected ? 'checked' : ''}
+                       onclick="toggleSidebarRouteCheck(event, ${r.id})"
+                       title="勾选以多选查看该线路数据">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="3" width="20" height="7" rx="2" ry="2"/>
                     <rect x="2" y="14" width="20" height="7" rx="2" ry="2"/>
@@ -86,41 +110,102 @@ function renderSidebarRoutes() {
                 <span class="nav-route-count ${counts.active > 0 ? 'has-active' : ''}">${counts.active}</span>
             </div>`;
     }).join('');
+
+    syncSidebarCheckAllUI();
 }
 
-// 点击左侧（或表格中）的线路，在右侧快捷查看和修改该线路的所有记录
+// 将侧边栏当前选中的线路集合同步到右侧数据视图
+function applySidebarRouteSelectionToView(shouldReload = false) {
+    syncCurrentSelectedRouteId();
+
+    // 切换右侧视图到数据记录页
+    document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+    document.getElementById('pageSubscriptions').classList.add('active');
+
+    document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.remove('active'));
+
+    const selectedCount = sidebarSelectedRouteIds.size;
+    if (selectedCount === 0) {
+        const navSub = document.getElementById('navSubscriptions');
+        if (navSub) navSub.classList.add('active');
+        document.getElementById('pageTitle').textContent = '数据管理';
+        const filterRouteEl = document.getElementById('filterRoute');
+        if (filterRouteEl) filterRouteEl.value = '';
+    } else if (selectedCount === 1) {
+        const onlyId = Array.from(sidebarSelectedRouteIds)[0];
+        const route = routesData.find(r => r.id === onlyId);
+        document.getElementById('pageTitle').textContent = `${route ? route.server_name : ''} · 线路记录`;
+        if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
+        const filterRouteEl = document.getElementById('filterRoute');
+        if (filterRouteEl) filterRouteEl.value = String(onlyId);
+    } else {
+        document.getElementById('pageTitle').textContent = `已选 ${selectedCount} 条线路 · 线路记录`;
+        if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
+    }
+
+    renderSidebarRoutes();
+    if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
+    if (typeof renderSubscriptionTables === 'function') renderSubscriptionTables();
+
+    if ((shouldReload || (typeof subsData !== 'undefined' && subsData.length === 0)) && typeof loadSubscriptions === 'function') {
+        loadSubscriptions();
+    }
+}
+
+// 点击线路名称行：单选查看该条线路的所有记录
 function selectSidebarRoute(routeId) {
     const id = Number(routeId);
     const route = routesData.find(r => r.id === id);
     if (!route) return;
 
-    currentSelectedRouteId = id;
+    sidebarSelectedRouteIds.clear();
+    sidebarSelectedRouteIds.add(id);
 
-    // 更新侧边栏高亮状态
-    document.querySelectorAll('.nav-item[data-page]').forEach(n => n.classList.remove('active'));
-    renderSidebarRoutes();
-
-    // 切换右侧视图到该线路的数据记录页
-    document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
-    document.getElementById('pageSubscriptions').classList.add('active');
-
-    // 更新顶部标题
-    document.getElementById('pageTitle').textContent = `${route.server_name} · 线路记录`;
-
-    // 移动端收起抽屉
     if (typeof closeMobileMenu === 'function') closeMobileMenu();
 
-    // 同步筛选栏为当前线路，重置周期过滤以展示该线路全部记录
     const cycleEl = document.getElementById('filterCycle');
     if (cycleEl) cycleEl.value = '';
-    if (typeof updateFilterRouteOptions === 'function') updateFilterRouteOptions();
-    const filterRouteEl = document.getElementById('filterRoute');
-    if (filterRouteEl) filterRouteEl.value = String(id);
 
-    // 立即使用本地缓存渲染，再异步刷新最新数据
-    if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
-    if (typeof renderSubscriptionTables === 'function') renderSubscriptionTables();
-    if (typeof loadSubscriptions === 'function') loadSubscriptions();
+    applySidebarRouteSelectionToView(true);
+}
+
+// 点击线路前方的复选框：累加/移除多选并实时合并展示所选线路的数据
+function toggleSidebarRouteCheck(event, routeId) {
+    if (event) event.stopPropagation();
+    const id = Number(routeId);
+    if (sidebarSelectedRouteIds.has(id)) {
+        sidebarSelectedRouteIds.delete(id);
+    } else {
+        sidebarSelectedRouteIds.add(id);
+    }
+    applySidebarRouteSelectionToView(false);
+}
+
+// 从顶部已选标签移出某条线路
+function removeSidebarRouteSelection(routeId) {
+    sidebarSelectedRouteIds.delete(Number(routeId));
+    applySidebarRouteSelectionToView(false);
+}
+
+const checkAllSidebarEl = document.getElementById('checkAllSidebarRoutes');
+if (checkAllSidebarEl) {
+    checkAllSidebarEl.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        sidebarSelectedRouteIds.clear();
+        if (checked) {
+            routesData.forEach(r => sidebarSelectedRouteIds.add(r.id));
+        }
+        applySidebarRouteSelectionToView(false);
+    });
+}
+
+const btnClearSidebarEl = document.getElementById('btnClearSidebarRoutes');
+if (btnClearSidebarEl) {
+    btnClearSidebarEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sidebarSelectedRouteIds.clear();
+        applySidebarRouteSelectionToView(false);
+    });
 }
 
 function getSortedRoutes() {

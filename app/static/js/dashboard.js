@@ -75,8 +75,15 @@ document.getElementById('confirmOkBtn').addEventListener('click', () => {
     if (cb) cb();
 });
 
-// 当前在侧边栏选中的线路 ID（null 表示未单独选中某条线路）
+// 侧边栏选中的线路 ID 集合（支持点击单选与复选框多选）
+const sidebarSelectedRouteIds = new Set();
 let currentSelectedRouteId = null;
+
+function syncCurrentSelectedRouteId() {
+    currentSelectedRouteId = sidebarSelectedRouteIds.size === 1
+        ? Array.from(sidebarSelectedRouteIds)[0]
+        : null;
+}
 
 // ========== 页面初始化 ==========
 document.addEventListener('DOMContentLoaded', () => {
@@ -160,8 +167,9 @@ function initNavigation() {
         item.addEventListener('click', () => {
             const page = item.dataset.page;
 
-            // 切回主导航时清空单线路选中状态
-            currentSelectedRouteId = null;
+            // 切回主导航时清空侧边栏线路选中状态
+            sidebarSelectedRouteIds.clear();
+            syncCurrentSelectedRouteId();
             if (typeof renderSidebarRoutes === 'function') {
                 renderSidebarRoutes();
             }
