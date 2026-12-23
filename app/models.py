@@ -60,3 +60,19 @@ class Subscription(Base):
 
     # 关联线路
     route = relationship("Route", back_populates="subscriptions")
+
+
+class CustomerUser(Base):
+    """车友查询账号表（按归一化 TG 用户名唯一绑定，由管理员显式开通）"""
+    __tablename__ = "customer_users"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tg_key = Column(String(100), unique=True, nullable=False, index=True)  # 归一化小写无 @ 的唯一键
+    tg_username = Column(String(100), nullable=False)                      # 展示用 TG 用户名（如 @SinoXX）
+    password_plain = Column(String(255), nullable=False)                   # 供管理员随时查看/复制的当前密码
+    password_hash = Column(String(255), nullable=False)                    # 登录校验哈希
+    is_enabled = Column(Boolean, nullable=False, default=True)             # 是否允许登录
+    show_cancelled = Column(Boolean, nullable=False, default=False)        # 是否允许查看已取消记录（默认关闭）
+    last_login_at = Column(DateTime, nullable=True)                        # 最近登录时间
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

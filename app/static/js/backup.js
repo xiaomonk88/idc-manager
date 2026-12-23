@@ -304,6 +304,9 @@ function restoreServerBackupFile(idx) {
                 await loadUserInfo();
                 await loadBackupInfo();
                 await loadRoutes();
+                if (typeof loadCustomerUsers === 'function') {
+                    await loadCustomerUsers();
+                }
                 if (typeof loadSubscriptions === 'function') {
                     await loadSubscriptions();
                 }
@@ -540,6 +543,9 @@ restoreBtn.addEventListener('click', () => {
                 await loadUserInfo();
                 await loadBackupInfo();
                 await loadRoutes();
+                if (typeof loadCustomerUsers === 'function') {
+                    await loadCustomerUsers();
+                }
                 if (typeof loadSubscriptions === 'function') {
                     await loadSubscriptions();
                 }

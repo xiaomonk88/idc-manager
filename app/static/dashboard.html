@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>拼车管理面板</title>
-    <meta name="description" content="网络流量拼车管理后台系统">
-    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.07.0">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f1115'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>">
+    <title>信息管理系统</title>
+    <meta name="description" content="信息管理系统">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=1.08.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1115' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1.5'/><rect x='14' y='3' width='7' height='7' rx='1.5'/><rect x='14' y='14' width='7' height='7' rx='1.5'/><rect x='3' y='14' width='7' height='7' rx='1.5'/></svg>">
 </head>
 <body>
     <div class="ambient-grid" aria-hidden="true"></div>
@@ -18,12 +18,15 @@
             <div class="sidebar-header">
                 <div class="sidebar-brand">
                     <div class="brand-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                            <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                            <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                            <rect x="3" y="14" width="7" height="7" rx="1.5"/>
                         </svg>
                     </div>
                     <div class="brand-text">
-                        <h2>Pinche</h2>
+                        <h2>信息管理系统</h2>
                     </div>
                 </div>
             </div>
@@ -45,6 +48,14 @@
                             <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
                         </svg>
                         <span>数据管理</span>
+                    </div>
+                    <div class="nav-item" data-page="users" id="navUsers" title="用户账号">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                            <circle cx="8.5" cy="7" r="4"/>
+                            <polyline points="17 11 19 13 23 9"/>
+                        </svg>
+                        <span>用户账号</span>
                     </div>
                 </div>
 
@@ -120,7 +131,7 @@
                     <h1 class="topbar-title" id="pageTitle">线路管理</h1>
                 </div>
                 <div class="topbar-actions">
-                    <span class="topbar-chip" id="appVersionBadge">v1.07</span>
+                    <span class="topbar-chip" id="appVersionBadge">v1.08</span>
                 </div>
             </header>
 
@@ -323,11 +334,47 @@
                     </div>
                 </section>
 
+                <section class="page-section" id="pageUsers">
+                    <div class="table-card">
+                        <div class="table-header">
+                            <h3>
+                                已开通用户账号
+                                <span class="count-badge" id="customerUserCount">0</span>
+                            </h3>
+                            <div class="table-header-actions">
+                                <input type="search" class="users-search-input" id="filterCustomerTg" placeholder="搜索 TG 用户名" autocomplete="off">
+                                <button type="button" class="btn btn-primary" id="btnOpenManualUserModal">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                    手动开户
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-wrapper">
+                            <table id="customerUsersTable">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>TG 登录账号</th>
+                                        <th>登录密码</th>
+                                        <th>关联订阅记录</th>
+                                        <th>已取消记录可见性</th>
+                                        <th>访问权限</th>
+                                        <th>最近登录</th>
+                                        <th>开通时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="customerUsersTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
                 <section class="page-section" id="pageBackup">
                     <div class="backup-grid">
                         <div class="settings-card backup-card">
                             <h3>导出数据备份</h3>
-                            <p class="backup-desc">将当前所有线路与拼车订阅记录生成一致性快照，可立即保存到下方备份列表或下载到本地电脑。</p>
+                            <p class="backup-desc">将当前所有线路与订阅记录生成一致性快照，可立即保存到下方备份列表或下载到本地电脑。</p>
 
                             <div class="backup-stats">
                                 <div class="backup-stat-item">
@@ -686,6 +733,84 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="userAccountModal">
+        <div class="modal" style="width:min(500px,100%)">
+            <div class="modal-header">
+                <h3 id="userAccountModalTitle">用户账号与权限管理</h3>
+                <button type="button" class="modal-close" onclick="closeUserAccountModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form id="userAccountForm">
+                <div class="modal-body">
+                    <input type="hidden" id="uaUserId">
+                    <div class="form-group">
+                        <label for="uaLoginUrl">登录查询网址</label>
+                        <input type="text" id="uaLoginUrl" readonly>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="uaTgUsername">登录账号（TG 用户名）</label>
+                            <input type="text" id="uaTgUsername" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label for="uaPassword">登录密码（可查看 / 直接修改）*</label>
+                            <div class="pwd-inline-row">
+                                <input type="text" id="uaPassword" placeholder="至少 4 位" minlength="4" required>
+                                <button type="button" class="btn btn-secondary btn-sm" id="btnRandomizeUaPwd" title="随机生成新密码">随机</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ua-switch-box">
+                        <label class="checkbox-row" for="uaIsEnabled">
+                            <input type="checkbox" id="uaIsEnabled" checked>
+                            <span><strong>允许登录访问</strong>（取消勾选后该用户将无法登录查询）</span>
+                        </label>
+                        <label class="checkbox-row" for="uaShowCancelled">
+                            <input type="checkbox" id="uaShowCancelled">
+                            <span><strong>允许查看「已取消记录」</strong>（默认关闭，开启后用户可见正常 + 已取消两张表）</span>
+                        </label>
+                    </div>
+
+                    <div class="ua-preview-box" id="uaSharePreview"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeUserAccountModal()">关闭</button>
+                    <button type="submit" class="btn btn-secondary" id="btnSaveUaOnly">保存设置</button>
+                    <button type="button" class="btn btn-primary" id="btnSaveAndCopyUa">保存并复制网址与账密</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="manualOpenUserModal">
+        <div class="modal" style="width:min(430px,100%)">
+            <div class="modal-header">
+                <h3>手动开通用户账号</h3>
+                <button type="button" class="modal-close" onclick="closeManualOpenUserModal()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form id="manualOpenUserForm">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="manualOpenTgInput">TG 用户名 *</label>
+                        <input type="text" id="manualOpenTgInput" placeholder="如 @SinoXX" required>
+                    </div>
+                    <label class="checkbox-row" for="manualOpenShowCancelled">
+                        <input type="checkbox" id="manualOpenShowCancelled">
+                        <span>允许查看「已取消记录」（默认不勾选）</span>
+                    </label>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeManualOpenUserModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">立即开户并生成随机密码</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="confirm-overlay" id="confirmOverlay">
         <div class="confirm-dialog">
             <div class="icon">
@@ -702,9 +827,10 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/js/dashboard.js?v=1.07.0"></script>
-    <script src="/static/js/routes.js?v=1.07.0"></script>
-    <script src="/static/js/subscriptions.js?v=1.07.0"></script>
-    <script src="/static/js/backup.js?v=1.07.0"></script>
+    <script src="/static/js/dashboard.js?v=1.08.0"></script>
+    <script src="/static/js/routes.js?v=1.08.0"></script>
+    <script src="/static/js/users.js?v=1.08.0"></script>
+    <script src="/static/js/subscriptions.js?v=1.08.0"></script>
+    <script src="/static/js/backup.js?v=1.08.0"></script>
 </body>
 </html>

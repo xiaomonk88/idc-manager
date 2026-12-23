@@ -16,6 +16,7 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    role: str = "admin"
 
 
 class ChangePasswordRequest(BaseModel):
@@ -127,3 +128,57 @@ class SubscriptionResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ========== 车友账号与个人端相关 ==========
+class CustomerUserOpenRequest(BaseModel):
+    tg_username: str
+    password: Optional[str] = None
+    show_cancelled: bool = False
+
+
+class CustomerUserUpdateRequest(BaseModel):
+    password: Optional[str] = None
+    is_enabled: Optional[bool] = None
+    show_cancelled: Optional[bool] = None
+
+
+class CustomerUserResponse(BaseModel):
+    id: int
+    tg_key: str
+    tg_username: str
+    password_plain: str
+    is_enabled: bool
+    show_cancelled: bool
+    active_sub_count: int = 0
+    cancelled_sub_count: int = 0
+    total_sub_count: int = 0
+    last_login_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class PortalProfileResponse(BaseModel):
+    id: int
+    tg_key: str
+    tg_username: str
+    show_cancelled: bool
+
+
+class PortalSubscriptionItem(BaseModel):
+    """车友端严格脱敏后的订阅视图（不含备注、商家网址与母鸡主 IP）"""
+    id: int
+    route_name: str
+    tg_username: Optional[str] = None
+    ns_username: Optional[str] = None
+    ns_level: Optional[str] = None
+    config: Optional[str] = None
+    ip_address: Optional[str] = None
+    price: float
+    join_time: datetime
+    billing_cycle: str
+    expire_time: datetime
+    payment_method: Optional[str] = None
+    status: str
+    no_renew: bool = False
+    cancelled_at: Optional[datetime] = None

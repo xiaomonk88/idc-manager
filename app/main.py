@@ -9,7 +9,7 @@ from app.database import engine, SessionLocal, Base, migrate_subscription_column
 from app.models import Admin
 from app.auth import hash_password
 from app.config import APP_VERSION, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD
-from app.routers import auth, routes, subscriptions, backup
+from app.routers import auth, routes, subscriptions, backup, users, portal
 
 # 创建所有表并迁移旧版字段
 Base.metadata.create_all(bind=engine)
@@ -50,13 +50,15 @@ async def lifespan(app: FastAPI):
 
 
 # 创建 FastAPI 应用
-app = FastAPI(title="拼车管理面板", version=APP_VERSION, lifespan=lifespan)
+app = FastAPI(title="信息管理系统", version=APP_VERSION, lifespan=lifespan)
 
 # 注册路由
 app.include_router(auth.router)
 app.include_router(routes.router)
 app.include_router(subscriptions.router)
 app.include_router(backup.router)
+app.include_router(users.router)
+app.include_router(portal.router)
 
 # 静态文件
 static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -79,3 +81,9 @@ def index():
 def dashboard():
     """返回管理后台页"""
     return FileResponse(os.path.join(static_dir, "dashboard.html"))
+
+
+@app.get("/my")
+def customer_portal():
+    """返回车友个人订阅查询页"""
+    return FileResponse(os.path.join(static_dir, "my.html"))

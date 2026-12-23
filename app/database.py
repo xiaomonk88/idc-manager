@@ -33,6 +33,18 @@ def migrate_subscription_columns():
         if "no_renew" not in columns:
             conn.execute(text("ALTER TABLE subscriptions ADD COLUMN no_renew BOOLEAN NOT NULL DEFAULT 0"))
 
+        user_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(customer_users)")).fetchall()
+        }
+        if user_cols:
+            if "show_cancelled" not in user_cols:
+                conn.execute(text("ALTER TABLE customer_users ADD COLUMN show_cancelled BOOLEAN NOT NULL DEFAULT 0"))
+            if "is_enabled" not in user_cols:
+                conn.execute(text("ALTER TABLE customer_users ADD COLUMN is_enabled BOOLEAN NOT NULL DEFAULT 1"))
+            if "last_login_at" not in user_cols:
+                conn.execute(text("ALTER TABLE customer_users ADD COLUMN last_login_at DATETIME"))
+
 
 def get_db():
     """获取数据库会话的依赖注入"""

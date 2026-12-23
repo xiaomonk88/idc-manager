@@ -1538,6 +1538,190 @@ td.td-actions .btn.btn-text-action {
     gap: 4px;
 }
 
+td.td-actions .btn.btn-open-acc {
+    width: auto;
+    padding: 0 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+td.td-actions .btn.btn-open-acc.opened {
+    color: var(--success);
+    background: var(--success-bg);
+    border-color: var(--success-border);
+}
+
+td.td-actions .btn.btn-open-acc.opened:hover {
+    background: #d1fae5;
+}
+
+td.td-actions .btn.btn-open-acc.disabled-acc {
+    color: var(--text-mute);
+    background: #f3f4f6;
+    border-color: #d1d5db;
+}
+
+td.td-actions .btn.btn-open-acc.muted {
+    color: var(--text-mute);
+}
+
+.users-search-input {
+    height: 34px;
+    width: 190px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    color: var(--text);
+    font-size: 13px;
+    font-family: 'Manrope', sans-serif;
+}
+
+.users-search-input:focus {
+    outline: none;
+    border-color: #7a869c;
+    box-shadow: 0 0 0 3px rgba(93, 107, 132, 0.15);
+}
+
+.user-pwd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: #f4f6fa;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 8px;
+    color: var(--text);
+}
+
+.toggle-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--line-strong);
+    background: #f5f7fa;
+    color: var(--text-soft);
+    transition: background 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.toggle-pill-btn:hover {
+    border-color: #9aa4b8;
+}
+
+.toggle-pill-btn.on {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.toggle-pill-btn.off {
+    background: #f3f4f6;
+    color: var(--text-mute);
+    border-color: #d1d5db;
+}
+
+.pwd-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pwd-inline-row input {
+    flex: 1;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.pwd-inline-row .btn {
+    height: 34px;
+    flex-shrink: 0;
+}
+
+.ua-switch-box {
+    padding: 12px 13px 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-soft);
+    margin-bottom: 12px;
+}
+
+.ua-switch-box strong {
+    color: var(--text);
+}
+
+.ua-preview-box {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--line-strong);
+    background: #f8fafc;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--text-soft);
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-bottom: 6px;
+}
+
+/* 车友个人只读查询端布局 */
+.portal-layout {
+    min-height: calc(100vh / 0.9);
+    position: relative;
+    z-index: 1;
+}
+
+.portal-topbar {
+    padding: 0 20px;
+}
+
+.portal-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--line-strong);
+    margin: 0 4px;
+}
+
+.portal-actions {
+    gap: 8px;
+}
+
+.portal-user-chip {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: #eef2f8;
+    border: 1px solid #d5deec;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+}
+
+.portal-content {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 16px 20px 28px;
+}
+
+.portal-table thead th:last-child {
+    position: static;
+    width: auto;
+    text-align: left;
+    padding: 8px 7px;
+    box-shadow: none;
+}
+
 .table-pagination {
     min-height: 48px;
     padding: 10px 14px;

@@ -12,6 +12,10 @@ async function apiRequest(url, options = {}) {
         window.location.href = '/';
         return;
     }
+    if (localStorage.getItem('role') === 'user') {
+        window.location.href = '/my';
+        return;
+    }
 
     const config = {
         headers: {
@@ -25,7 +29,12 @@ async function apiRequest(url, options = {}) {
     const res = await fetch(url, config);
 
     if (res.status === 401) {
+        if (localStorage.getItem('role') === 'user') {
+            window.location.href = '/my';
+            return;
+        }
         localStorage.removeItem('token');
+        localStorage.removeItem('role');
         window.location.href = '/';
         return;
     }
@@ -92,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
         window.location.href = '/';
         return;
     }
+    if (localStorage.getItem('role') === 'user') {
+        window.location.href = '/my';
+        return;
+    }
 
     // 加载用户信息与版本号
     loadUserInfo();
@@ -108,6 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnLogout').addEventListener('click', () => {
         showConfirm('退出登录', '确定要退出登录吗？', () => {
             localStorage.removeItem('token');
+            localStorage.removeItem('role');
             window.location.href = '/';
         });
     });
@@ -115,8 +129,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // 账号设置
     initSettings();
 
-    // 加载线路与订阅数据（用于动态渲染侧边栏线路及记录数）
+    // 加载线路、车友账号与订阅数据
     loadRoutes();
+    if (typeof loadCustomerUsers === 'function') {
+        loadCustomerUsers();
+    }
     if (typeof loadSubscriptions === 'function') {
         loadSubscriptions();
     }
@@ -159,6 +176,7 @@ function initNavigation() {
     const titleMap = {
         'routes': '线路管理',
         'subscriptions': '数据管理',
+        'users': '用户账号',
         'backup': '数据备份',
         'settings': '账户设置'
     };
@@ -196,6 +214,7 @@ function initNavigation() {
                 if (typeof renderRouteContextCard === 'function') renderRouteContextCard();
                 loadSubscriptions();
             }
+            if (page === 'users' && typeof loadCustomerUsers === 'function') loadCustomerUsers();
             if (page === 'backup' && typeof loadBackupInfo === 'function') loadBackupInfo();
         });
     });

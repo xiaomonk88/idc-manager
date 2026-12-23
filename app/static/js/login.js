@@ -1,6 +1,5 @@
-// 登录页面逻辑
+// 登录页面逻辑（统一识别管理员与车友 TG 账号）
 document.addEventListener('DOMContentLoaded', () => {
-    // 同步后端版本号显示
     fetch('/api/version')
         .then(r => r.ok ? r.json() : null)
         .then(data => {
@@ -11,9 +10,10 @@ document.addEventListener('DOMContentLoaded', () => {
         })
         .catch(() => {});
 
-    // 如果已有 token 直接跳到后台
+    // 如果已有 token，按角色直接跳转到对应页面
     if (localStorage.getItem('token')) {
-        window.location.href = '/dashboard';
+        const savedRole = localStorage.getItem('role');
+        window.location.href = savedRole === 'user' ? '/my' : '/dashboard';
         return;
     }
 
@@ -57,8 +57,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const data = await res.json();
+            const role = data.role || 'admin';
             localStorage.setItem('token', data.access_token);
-            window.location.href = '/dashboard';
+            localStorage.setItem('role', role);
+            window.location.href = role === 'user' ? '/my' : '/dashboard';
 
         } catch (err) {
             showError('网络连接失败，请检查网络');

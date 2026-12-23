@@ -541,11 +541,15 @@ function renderSubTable(tbodyId, subs, isActive) {
 
         const noRenewBtn = `
             <button type="button" class="btn btn-secondary btn-sm btn-no-renew ${isNoRenew ? 'active' : ''}" onclick="toggleNoRenew(${sub.id})" title="${isNoRenew ? '再次点击取消不续标记' : '标记状态为不续（黄色）'}">不续</button>`;
+        const accountBtn = typeof getSubAccountButtonHtml === 'function'
+            ? getSubAccountButtonHtml(sub)
+            : '';
 
         // 操作按钮
         let actions = '';
         if (isActive) {
             actions = `
+                ${accountBtn}
                 ${noRenewBtn}
                 <button class="btn btn-secondary btn-sm" onclick="copySub(${sub.id})" title="复制">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -558,6 +562,7 @@ function renderSubTable(tbodyId, subs, isActive) {
                 </button>`;
         } else {
             actions = `
+                ${accountBtn}
                 ${noRenewBtn}
                 <button class="btn btn-secondary btn-sm" onclick="copySub(${sub.id})" title="复制">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
