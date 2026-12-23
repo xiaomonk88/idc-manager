@@ -2,6 +2,8 @@
 
 let selectedBackupFile = null;
 let backupFilesData = [];
+const BACKUP_PAGE_SIZE = 20;
+let backupCurrentPage = 1;
 
 function formatBytes(bytes) {
     const n = Number(bytes) || 0;
@@ -77,11 +79,13 @@ async function loadBackupFiles() {
 function renderBackupFilesTable() {
     const tbody = document.getElementById('backupFilesTableBody');
     const countEl = document.getElementById('backupFilesCount');
+    const paginationEl = document.getElementById('backupPagination');
     if (!tbody) return;
 
-    if (countEl) countEl.textContent = backupFilesData.length;
+    const total = backupFilesData.length;
+    if (countEl) countEl.textContent = total;
 
-    if (backupFilesData.length === 0) {
+    if (total === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="6">
@@ -95,10 +99,20 @@ function renderBackupFilesTable() {
                     </div>
                 </td>
             </tr>`;
+        if (paginationEl) paginationEl.style.display = 'none';
         return;
     }
 
-    tbody.innerHTML = backupFilesData.map((item, idx) => {
+    const totalPages = Math.max(1, Math.ceil(total / BACKUP_PAGE_SIZE));
+    if (backupCurrentPage > totalPages) backupCurrentPage = totalPages;
+    if (backupCurrentPage < 1) backupCurrentPage = 1;
+
+    const startIdx = (backupCurrentPage - 1) * BACKUP_PAGE_SIZE;
+    const endIdx = Math.min(startIdx + BACKUP_PAGE_SIZE, total);
+    const pageItems = backupFilesData.slice(startIdx, endIdx);
+
+    tbody.innerHTML = pageItems.map((item, localIdx) => {
+        const globalIdx = startIdx + localIdx;
         const isAuto = item.kind === 'auto';
         const kindBadge = isAuto
             ? '<span class="backup-kind-badge auto">自动备份</span>'
@@ -116,19 +130,63 @@ function renderBackupFilesTable() {
                 <td>${esc(contentSummary)}</td>
                 <td>${formatBytes(item.size_bytes)}</td>
                 <td class="td-actions">
-                    <button type="button" class="btn btn-success btn-sm btn-text-action" onclick="restoreServerBackupFile(${idx})" title="使用该备份一键恢复">
+                    <button type="button" class="btn btn-success btn-sm btn-text-action" onclick="restoreServerBackupFile(${globalIdx})" title="使用该备份一键恢复">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                         一键恢复
                     </button>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadServerBackupFile(${idx})" title="下载此备份到本地">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadServerBackupFile(${globalIdx})" title="下载此备份到本地">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     </button>
-                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteServerBackupFile(${idx})" title="删除此备份文件">
+                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteServerBackupFile(${globalIdx})" title="删除此备份文件">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
                 </td>
             </tr>`;
     }).join('');
+
+    renderBackupPagination(total, totalPages, startIdx + 1, endIdx);
+}
+
+function renderBackupPagination(total, totalPages, fromNum, toNum) {
+    const paginationEl = document.getElementById('backupPagination');
+    const infoEl = document.getElementById('backupPaginationInfo');
+    const controlsEl = document.getElementById('backupPaginationControls');
+    if (!paginationEl || !infoEl || !controlsEl) return;
+
+    paginationEl.style.display = 'flex';
+    infoEl.textContent = `显示第 ${fromNum} - ${toNum} 条，共 ${total} 条（每页 ${BACKUP_PAGE_SIZE} 条）`;
+
+    const pages = [];
+    if (totalPages <= 7) {
+        for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+        pages.push(1);
+        if (backupCurrentPage > 3) pages.push('...');
+        const start = Math.max(2, backupCurrentPage - 1);
+        const end = Math.min(totalPages - 1, backupCurrentPage + 1);
+        for (let i = start; i <= end; i++) pages.push(i);
+        if (backupCurrentPage < totalPages - 2) pages.push('...');
+        pages.push(totalPages);
+    }
+
+    const pageBtnsHtml = pages.map(p => {
+        if (p === '...') return '<span class="page-ellipsis">…</span>';
+        return `<button type="button" class="page-btn ${p === backupCurrentPage ? 'active' : ''}" onclick="goToBackupPage(${p})">${p}</button>`;
+    }).join('');
+
+    controlsEl.innerHTML = `
+        <button type="button" class="page-btn" onclick="goToBackupPage(${backupCurrentPage - 1})" ${backupCurrentPage <= 1 ? 'disabled' : ''}>上一页</button>
+        ${pageBtnsHtml}
+        <button type="button" class="page-btn" onclick="goToBackupPage(${backupCurrentPage + 1})" ${backupCurrentPage >= totalPages ? 'disabled' : ''}>下一页</button>
+    `;
+}
+
+function goToBackupPage(page) {
+    const totalPages = Math.max(1, Math.ceil(backupFilesData.length / BACKUP_PAGE_SIZE));
+    const next = Math.min(Math.max(1, Number(page) || 1), totalPages);
+    if (next === backupCurrentPage) return;
+    backupCurrentPage = next;
+    renderBackupFilesTable();
 }
 
 // 立即创建服务器备份（带弹框确认）
@@ -144,6 +202,7 @@ document.getElementById('btnCreateServerBackup').addEventListener('click', () =>
                 if (!res) return;
                 const data = await res.json();
                 if (res.ok) {
+                    backupCurrentPage = 1;
                     showToast(data.message || '备份已创建');
                     await loadBackupInfo();
                 } else {

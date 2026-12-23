@@ -929,6 +929,7 @@ tbody tr.row-selected:hover {
 }
 
 .filter-group select,
+.filter-group input,
 .form-group input,
 .form-group select,
 .form-group textarea {
@@ -943,6 +944,7 @@ tbody tr.row-selected:hover {
 }
 
 .filter-group select,
+.filter-group input,
 .form-group input,
 .form-group select {
     height: 34px;
@@ -959,6 +961,7 @@ tbody tr.row-selected:hover {
 }
 
 .filter-group select:focus,
+.filter-group input:focus,
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
@@ -1533,6 +1536,71 @@ td.td-actions .btn.btn-text-action {
     font-size: 12px;
     font-weight: 700;
     gap: 4px;
+}
+
+.table-pagination {
+    min-height: 48px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.pagination-info {
+    font-size: 12.5px;
+    color: var(--text-soft);
+    font-weight: 600;
+}
+
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.page-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: #fff;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    font-family: 'Manrope', sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.page-btn:hover:not(:disabled):not(.active) {
+    background: #f3f5f8;
+}
+
+.page-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #f8fafe;
+}
+
+.page-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.page-ellipsis {
+    padding: 0 4px;
+    color: var(--text-mute);
+    font-size: 12.5px;
+    user-select: none;
 }
 
 .settings-grid .settings-card,

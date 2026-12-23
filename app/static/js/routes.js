@@ -165,6 +165,10 @@ function selectSidebarRoute(routeId) {
 
     const cycleEl = document.getElementById('filterCycle');
     if (cycleEl) cycleEl.value = '';
+    const tgEl = document.getElementById('filterTg');
+    if (tgEl) tgEl.value = '';
+    const nsEl = document.getElementById('filterNs');
+    if (nsEl) nsEl.value = '';
 
     applySidebarRouteSelectionToView(true);
 }

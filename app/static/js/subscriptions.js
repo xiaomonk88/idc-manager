@@ -148,15 +148,21 @@ function updateFilterRouteOptions() {
 // 获取当前筛选条件
 function getFilterValues() {
     const selectVal = document.getElementById('filterRoute').value;
+    const tgEl = document.getElementById('filterTg');
+    const nsEl = document.getElementById('filterNs');
     return {
         routeId: selectVal,
-        cycle: document.getElementById('filterCycle').value
+        cycle: document.getElementById('filterCycle').value,
+        tgKeyword: tgEl ? tgEl.value.trim().toLowerCase() : '',
+        nsKeyword: nsEl ? nsEl.value.trim().toLowerCase() : ''
     };
 }
 
-// 应用筛选（优先按侧边栏单选/多选线路集合过滤）
+// 应用筛选（优先按侧边栏单选/多选线路集合过滤，TG/NS 支持非必填安全模糊搜索）
 function applyFilter(subs) {
-    const { routeId, cycle } = getFilterValues();
+    const { routeId, cycle, tgKeyword, nsKeyword } = getFilterValues();
+    const tgClean = tgKeyword.replace(/^@+/, '');
+
     return subs.filter(sub => {
         if (sidebarSelectedRouteIds.size > 0) {
             if (!sidebarSelectedRouteIds.has(Number(sub.route_id))) return false;
@@ -164,6 +170,20 @@ function applyFilter(subs) {
             if (String(sub.route_id) !== routeId) return false;
         }
         if (cycle && sub.billing_cycle !== cycle) return false;
+
+        if (tgKeyword) {
+            const rawTg = String(sub.tg_username || '').trim().toLowerCase();
+            if (!rawTg) return false;
+            const rawTgClean = rawTg.replace(/^@+/, '');
+            const matched = rawTg.includes(tgKeyword) || (tgClean && rawTgClean.includes(tgClean));
+            if (!matched) return false;
+        }
+
+        if (nsKeyword) {
+            const rawNs = String(sub.ns_username || '').trim().toLowerCase();
+            if (!rawNs || !rawNs.includes(nsKeyword)) return false;
+        }
+
         return true;
     });
 }
@@ -171,6 +191,10 @@ function applyFilter(subs) {
 function resetToAllSubscriptions() {
     document.getElementById('filterRoute').value = '';
     document.getElementById('filterCycle').value = '';
+    const tgEl = document.getElementById('filterTg');
+    const nsEl = document.getElementById('filterNs');
+    if (tgEl) tgEl.value = '';
+    if (nsEl) nsEl.value = '';
     sidebarSelectedRouteIds.clear();
     syncCurrentSelectedRouteId();
 
@@ -209,6 +233,8 @@ document.getElementById('filterRoute').addEventListener('change', (e) => {
     renderSubscriptionTables();
 });
 document.getElementById('filterCycle').addEventListener('change', renderSubscriptionTables);
+document.getElementById('filterTg').addEventListener('input', renderSubscriptionTables);
+document.getElementById('filterNs').addEventListener('input', renderSubscriptionTables);
 document.getElementById('btnResetFilter').addEventListener('click', resetToAllSubscriptions);
 
 const btnShowAllSubs = document.getElementById('btnShowAllSubs');
