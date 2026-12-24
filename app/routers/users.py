@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -10,7 +9,7 @@ from app.auth import (
     hash_password,
     normalize_tg_key,
 )
-from app.database import get_db
+from app.database import get_db, now_cn_naive
 from app.models import Admin, CustomerUser, Subscription
 from app.schemas import (
     CustomerUserOpenRequest,
@@ -19,21 +18,21 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/users", tags=["用户账号管理"])
-CN_TZ = timezone(timedelta(hours=8))
 
 
 def _build_sub_counts_by_tg(db: Session) -> Dict[str, Tuple[int, int]]:
-    """按归一化 tg_key 统计每个 TG 用户名下的 (正常订阅数, 已取消订阅数)"""
-    now_cn = datetime.now(CN_TZ).replace(tzinfo=None)
+    """按归一化 tg_key 统计每个 TG 用户名下的 (正常订阅数, 已取消订阅数)（统一北京时间口径）"""
+    now_cn = now_cn_naive()
     counts: Dict[str, List[int]] = {}
     rows = db.query(
+        Subscription.tg_key,
         Subscription.tg_username,
         Subscription.status,
         Subscription.expire_time,
     ).filter(Subscription.tg_username.isnot(None)).all()
 
-    for tg_raw, sub_status, expire_time in rows:
-        key = normalize_tg_key(tg_raw)
+    for tg_key_col, tg_raw, sub_status, expire_time in rows:
+        key = tg_key_col or normalize_tg_key(tg_raw)
         if not key:
             continue
         if key not in counts:

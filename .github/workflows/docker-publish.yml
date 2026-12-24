@@ -17,8 +17,31 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    name: Automated Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run audit & business regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate frontend JavaScript syntax
+        run: |
+          node -e "const fs=require('fs'); ['login.js','dashboard.js','routes.js','users.js','subscriptions.js','backup.js','my.js'].forEach(f=>{ new Function(fs.readFileSync('app/static/js/'+f,'utf8')); }); console.log('All JS syntax OK');"
+
   build:
     name: Build (${{ matrix.platform }})
+    needs: test
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -154,8 +177,8 @@ jobs:
             fi
           done
 
-          curl -fsS http://127.0.0.1:8157/api/version | grep -q "1.08"
-          curl -fsS http://127.0.0.1:8157/ | grep -q "v1.08"
+          curl -fsS http://127.0.0.1:8157/api/version | grep -q "1.09"
+          curl -fsS http://127.0.0.1:8157/ | grep -q "v1.09"
           test -f /tmp/smoke_data/pinche.db
           test -f /tmp/smoke_data/.secret_key
           docker rm -f idc_manager_smoke

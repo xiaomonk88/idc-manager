@@ -42,6 +42,7 @@ class Subscription(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     route_id = Column(Integer, ForeignKey("routes.id"), nullable=False)
     tg_username = Column(String(100), nullable=True)           # TG 用户名
+    tg_key = Column(String(100), nullable=True, index=True)    # 归一化 TG 键（用于个人端索引查询）
     ns_username = Column(String(100), nullable=True)           # NS 用户名
     ns_level = Column(String(50), nullable=True)               # NS 等级
     config = Column(String(255), nullable=True)                # 配置

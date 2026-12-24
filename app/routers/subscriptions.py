@@ -1,13 +1,22 @@
 from typing import List
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
-from app.database import get_db
+from app.database import get_db, sync_expired_subscriptions
 from app.models import Subscription, Route, Admin
 from app.schemas import BatchDeleteRequest, SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
-from app.auth import get_current_admin
+from app.auth import get_current_admin, normalize_tg_key
 
 router = APIRouter(prefix="/api/subscriptions", tags=["数据管理"])
+
+
+def _validate_date_range(join_time: datetime, expire_time: datetime):
+    if expire_time <= join_time:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="到期时间必须晚于加入时间"
+        )
 
 
 @router.get("/", response_model=List[SubscriptionResponse])
@@ -16,7 +25,8 @@ def list_subscriptions(
     admin: Admin = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    """获取订阅列表，可按状态筛选"""
+    """获取订阅列表（先原子同步已到期记录，再按状态筛选）"""
+    sync_expired_subscriptions(db)
     query = db.query(Subscription).options(joinedload(Subscription.route))
 
     if status_filter:
@@ -32,20 +42,29 @@ def create_subscription(
     db: Session = Depends(get_db)
 ):
     """创建订阅"""
+    _validate_date_range(sub_data.join_time, sub_data.expire_time)
+
     # 验证线路是否存在
     route = db.query(Route).filter(Route.id == sub_data.route_id).first()
     if not route:
         raise HTTPException(status_code=404, detail="所选线路不存在")
 
-    sub = Subscription(**sub_data.model_dump())
+    payload = sub_data.model_dump()
+    payload["tg_key"] = normalize_tg_key(payload.get("tg_username")) or None
+    sub = Subscription(**payload)
     if sub.status == "已取消":
         sub.cancelled_at = datetime.utcnow()
     db.add(sub)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="所选线路不存在或已被并发删除，请刷新后重试"
+        )
     db.refresh(sub)
 
-    # 重新加载关联数据
-    db.refresh(sub)
     sub = db.query(Subscription).options(
         joinedload(Subscription.route)
     ).filter(Subscription.id == sub.id).first()
@@ -81,11 +100,19 @@ def update_subscription(
 
     update_dict = sub_data.model_dump(exclude_unset=True)
 
+    # 校验合并后的最终日期区间，防止局部更新绕过校验
+    final_join = update_dict.get("join_time", sub.join_time)
+    final_expire = update_dict.get("expire_time", sub.expire_time)
+    _validate_date_range(final_join, final_expire)
+
     # 如果更新了 route_id，验证线路是否存在
     if "route_id" in update_dict:
         route = db.query(Route).filter(Route.id == update_dict["route_id"]).first()
         if not route:
             raise HTTPException(status_code=404, detail="所选线路不存在")
+
+    if "tg_username" in update_dict:
+        update_dict["tg_key"] = normalize_tg_key(update_dict.get("tg_username")) or None
 
     # 状态发生变化时维护取消时刻（已取消列表按它倒序展示）
     if "status" in update_dict:
@@ -99,7 +126,14 @@ def update_subscription(
     for key, value in update_dict.items():
         setattr(sub, key, value)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="所选线路不存在或已被并发删除，请刷新后重试"
+        )
     db.refresh(sub)
 
     sub = db.query(Subscription).options(
@@ -148,11 +182,10 @@ def cancel_subscription(
     admin: Admin = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    """取消订阅"""
+    """手动取消订阅"""
     sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
     if not sub:
         raise HTTPException(status_code=404, detail="订阅不存在")
-    # 只在状态真正发生变化时记录取消时刻，避免重复调用把时间刷新
     if sub.status != "已取消":
         sub.cancelled_at = datetime.utcnow()
         sub.status = "已取消"

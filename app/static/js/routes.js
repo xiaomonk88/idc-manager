@@ -74,7 +74,10 @@ function renderSidebarRoutes() {
             if (!countMap.has(rid)) countMap.set(rid, { active: 0, total: 0 });
             const item = countMap.get(rid);
             item.total += 1;
-            if (sub.status === '正常' && new Date(sub.expire_time) > now) {
+            const expTime = typeof parseCnDateTime === 'function'
+                ? parseCnDateTime(sub.expire_time)
+                : new Date(sub.expire_time);
+            if (sub.status === '正常' && expTime > now) {
                 item.active += 1;
             }
         });

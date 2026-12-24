@@ -334,27 +334,60 @@ function updateSortIndicators(tableId, sortState) {
 bindTableSort('activeSubTable', activeSubSort);
 bindTableSort('cancelledSubTable', cancelledSubSort);
 
-// 渲染订阅表格（分成正常和已取消两个表）
+// 统一按北京时间（UTC+8）解析服务端返回的 naive 时间字符串，消除跨时区浏览器偏差
+function parseCnDateTime(str) {
+    if (!str) return new Date(NaN);
+    const s = String(str).trim().replace(' ', 'T');
+    if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+    const full = s.length === 16 ? `${s}:00` : s;
+    return new Date(`${full}+08:00`);
+}
+
+// 获取当前北京时间的 datetime-local 字符串（YYYY-MM-DDTHH:mm）
+function nowCnInputStr() {
+    const cn = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const y = cn.getUTCFullYear();
+    const m = String(cn.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(cn.getUTCDate()).padStart(2, '0');
+    const h = String(cn.getUTCHours()).padStart(2, '0');
+    const min = String(cn.getUTCMinutes()).padStart(2, '0');
+    return `${y}-${m}-${d}T${h}:${min}`;
+}
+
+// 自然月加月并截断到目标月最后一天（如 1月31日 + 1月 → 2月28/29日，2月29日 + 12月 → 次年2月28日）
+function addMonthsClampedStr(dateTimeStr, monthsToAdd) {
+    const match = String(dateTimeStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (!match) return '';
+    const year = parseInt(match[1], 10);
+    const monthIdx = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    const hh = match[4];
+    const mm = match[5];
+
+    const totalMonths = year * 12 + monthIdx + monthsToAdd;
+    const targetYear = Math.floor(totalMonths / 12);
+    const targetMonthIdx = totalMonths % 12;
+    const maxDay = new Date(Date.UTC(targetYear, targetMonthIdx + 1, 0)).getUTCDate();
+    const clampedDay = Math.min(day, maxDay);
+
+    return `${targetYear}-${String(targetMonthIdx + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}T${hh}:${mm}`;
+}
+
+// 渲染订阅表格（纯只读展示：分成正常和已取消两个表，绝不在前端渲染时自动发起写库取消请求）
 function renderSubscriptionTables() {
+    if (window.__isRestoringBackup) return;
     const now = new Date();
 
-    // 自动把过期的正常订阅标记为已取消（仅前端显示，也自动调接口更新）
     const activeSubs = [];
     const cancelledSubs = [];
 
     subsData.forEach(sub => {
-        const expireTime = new Date(sub.expire_time);
-        if (sub.status === '正常' && expireTime <= now) {
-            autoCancel(sub.id);
-            sub.status = '已取消';
-            // 本地补上取消时刻（与服务端 utcnow 口径一致），让它立刻排到已取消列表最上面
-            sub.cancelled_at = new Date().toISOString().slice(0, 19);
-        }
-
-        if (sub.status === '正常') {
+        const expireTime = parseCnDateTime(sub.expire_time);
+        const isEffectiveActive = sub.status === '正常' && !isNaN(expireTime.getTime()) && expireTime > now;
+        if (isEffectiveActive) {
             activeSubs.push(sub);
         } else {
-            cancelledSubs.push(sub);
+            cancelledSubs.push(sub.status === '正常' ? { ...sub, status: '已取消' } : sub);
         }
     });
 
@@ -516,15 +549,12 @@ function renderSubTable(tbodyId, subs, isActive) {
         const joinTimeStr = (sub.join_time || '').replace('T', ' ').slice(0, 16);
         const expireTimeStr = (sub.expire_time || '').replace('T', ' ').slice(0, 16);
 
-        // 计算剩余时间（仍用 Date 对象对比）
+        // 统一按北京时间对比剩余时间与剩余价值
         const now = new Date();
-        const expireTime = new Date(sub.expire_time);
-        const joinTime = new Date(sub.join_time);
+        const expireTime = parseCnDateTime(sub.expire_time);
+        const joinTime = parseCnDateTime(sub.join_time);
 
-        // 计算剩余时间
-        const { text: remainText, cssClass: remainClass } = calcRemainingTime(expireTime, now);
-
-        // 计算剩余价值
+        const { text: remainText, cssClass: remainClass } = calcRemainingTime(expireTime, now, joinTime);
         const remainValue = calcRemainingValue(sub.price, sub.billing_cycle, expireTime, now, joinTime);
 
         const isNoRenew = Boolean(sub.no_renew);
@@ -601,7 +631,7 @@ function renderSubTable(tbodyId, subs, isActive) {
                 <td>¥${remainValue}</td>
                 <td>${esc(sub.payment_method || '-')}</td>
                 <td>${statusBadge}</td>
-                <td class="td-remark">${sub.remark ? `<div class="remark-cell" title="${esc(sub.remark)}（点击展开/收起）" onclick="this.classList.toggle('expanded')">${esc(sub.remark)}</div>` : '-'}</td>
+                <td class="td-remark">${sub.remark ? `<div class="remark-cell">${esc(sub.remark)}</div>` : '-'}</td>
                 <td class="td-actions">${actions}</td>
             </tr>`;
     }).join('');
@@ -617,9 +647,9 @@ function getRemainingValue(sub) {
     return calcRemainingValue(
         sub.price,
         sub.billing_cycle,
-        new Date(sub.expire_time),
+        parseCnDateTime(sub.expire_time),
         new Date(),
-        new Date(sub.join_time)
+        parseCnDateTime(sub.join_time)
     );
 }
 
@@ -709,11 +739,14 @@ async function copySub(id) {
     }
 }
 
-// 计算剩余时间
-function calcRemainingTime(expireTime, now) {
+// 计算剩余时间（支持未开始的未来订阅）
+function calcRemainingTime(expireTime, now, joinTime) {
     const diff = expireTime - now;
     if (diff <= 0) {
         return { text: '已过期', cssClass: 'time-expired' };
+    }
+    if (joinTime && !isNaN(joinTime.getTime()) && now < joinTime) {
+        return { text: '未开始', cssClass: 'time-safe' };
     }
 
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -726,17 +759,20 @@ function calcRemainingTime(expireTime, now) {
     return { text: `${days}天${hours}小时`, cssClass };
 }
 
-// 计算剩余价值（保留整数）
+// 计算剩余价值（保留整数；未开始时封顶为实付金额 price）
 function calcRemainingValue(price, cycle, expireTime, now, joinTime) {
+    const p = Number(price) || 0;
     const diff = expireTime - now;
-    if (diff <= 0) return 0;
+    if (diff <= 0 || p <= 0) return 0;
 
-    // 用加入到到期的实际天数计算日单价
-    const totalDays = (expireTime - joinTime) / (1000 * 60 * 60 * 24);
-    if (totalDays <= 0) return 0;
+    const totalMs = expireTime - joinTime;
+    if (totalMs <= 0) return 0;
 
-    const remainDays = diff / (1000 * 60 * 60 * 24);
-    return Math.round((price / totalDays) * remainDays);
+    // 尚未开始生效时，未消耗价值上限为实付金额
+    if (now <= joinTime) return Math.round(p);
+
+    const ratio = Math.min(1, diff / totalMs);
+    return Math.round(p * ratio);
 }
 
 // 格式化日期时间
@@ -747,15 +783,6 @@ function formatDateTime(date) {
     const h = String(date.getHours()).padStart(2, '0');
     const min = String(date.getMinutes()).padStart(2, '0');
     return `${y}-${m}-${d} ${h}:${min}`;
-}
-
-// 自动取消过期订阅
-async function autoCancel(id) {
-    try {
-        await apiRequest(`/api/subscriptions/${id}/cancel`, { method: 'POST' });
-    } catch (e) {
-        // 静默失败
-    }
 }
 
 // ========== 添加订阅弹窗 ==========
@@ -770,7 +797,7 @@ document.getElementById('expireTime').addEventListener('change', () => {
     if (statusSelect.value !== '已取消') return;
 
     const val = document.getElementById('expireTime').value;
-    if (!val || new Date(val) <= new Date()) return;
+    if (!val || parseCnDateTime(val) <= new Date()) return;
 
     statusSelect.value = '正常';
     setSubModalHint(
@@ -787,22 +814,25 @@ function calcExpireTime() {
     const cycle = document.getElementById('billingCycle').value;
     if (!cycle) return;
 
-    // 续期场景从原到期时间往后延，普通场景从加入时间往后延
-    let baseDate;
-    if (renewBaseExpire) {
-        baseDate = new Date(renewBaseExpire);
-    } else {
-        const joinVal = document.getElementById('joinTime').value;
-        if (!joinVal) return;
-        baseDate = new Date(joinVal);
-    }
-    if (isNaN(baseDate.getTime())) return;
+    const baseStr = renewBaseExpire || document.getElementById('joinTime').value;
+    if (!baseStr) return;
 
     const months = CYCLE_MONTHS[cycle] || 1;
-    const expireDate = new Date(baseDate);
-    expireDate.setMonth(expireDate.getMonth() + months);
+    const nextStr = addMonthsClampedStr(baseStr, months);
+    if (nextStr) {
+        document.getElementById('expireTime').value = nextStr;
+    }
+}
 
-    document.getElementById('expireTime').value = toLocalDateTimeStr(expireDate);
+function resetRenewFromNow() {
+    renewBaseExpire = null;
+    const nowStr = nowCnInputStr();
+    document.getElementById('joinTime').value = nowStr;
+    calcExpireTime();
+    setSubModalHint(
+        '已切换为从当前北京时间重新起算并顺延 1 个周期，确认价格与时间后保存即可。',
+        'info'
+    );
 }
 
 // 打开添加订阅弹窗
@@ -814,14 +844,8 @@ document.getElementById('btnAddSub').addEventListener('click', () => {
     setSubModalHint('');
     renewBaseExpire = null;
 
-    // 设置默认加入时间为当前
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const h = String(now.getHours()).padStart(2, '0');
-    const min = String(now.getMinutes()).padStart(2, '0');
-    document.getElementById('joinTime').value = `${y}-${m}-${d}T${h}:${min}`;
+    // 设置默认加入时间为当前北京时间
+    document.getElementById('joinTime').value = nowCnInputStr();
 
     // 加载线路选项，若当前正在查看单条或多条线路则自动预选首条线路
     loadRouteOptions();
@@ -920,7 +944,8 @@ function restoreSub(id) {
     fillSubForm(sub);
     document.getElementById('subStatus').value = '正常';
 
-    if (new Date(sub.expire_time) > new Date()) {
+    const now = new Date();
+    if (parseCnDateTime(sub.expire_time) > now) {
         // 尚未到期（手动取消的）：时间和价格都不动，直接恢复
         renewBaseExpire = null;
         setSubModalHint(
@@ -928,13 +953,22 @@ function restoreSub(id) {
             'info'
         );
     } else {
-        // 已到期：按「原到期时间 + 周期」顺延续期
+        // 已到期：按「原到期时间 + 周期」自然月顺延续期
         renewBaseExpire = sub.expire_time;
         calcExpireTime();
-        setSubModalHint(
-            '该订阅已到期。到期时间已按「原到期时间 + 周期」顺延，加入时间保持不变，可手动调整。<br>'
-            + '记得把价格改成累计总额（如原 120 + 续费 120 = 240），剩余价值才算得准。'
-        );
+        const extendedExp = parseCnDateTime(document.getElementById('expireTime').value);
+        if (extendedExp <= now) {
+            setSubModalHint(
+                '注意：该订阅已过期较久，按原到期日顺延 1 个周期后仍早于当前时间（直接保存仍会被视为已过期）。'
+                + '<br>请手动调大到期时间，或直接点击：'
+                + '<button type="button" class="btn btn-secondary btn-sm" style="margin-left:6px;height:24px;padding:0 8px" onclick="resetRenewFromNow()">从当前时间起算</button>'
+            );
+        } else {
+            setSubModalHint(
+                '该订阅已到期。到期时间已按「原到期时间 + 周期」顺延，加入时间保持不变，可手动调整。<br>'
+                + '记得把价格改成累计总额（如原 120 + 续费 120 = 240），剩余价值才算得准。'
+            );
+        }
     }
 
     document.getElementById('subModal').classList.add('show');
@@ -956,6 +990,11 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {
 
     const joinTimeVal = document.getElementById('joinTime').value;
     const expireTimeVal = document.getElementById('expireTime').value;
+
+    if (parseCnDateTime(expireTimeVal) <= parseCnDateTime(joinTimeVal)) {
+        showToast('到期时间必须晚于加入时间', 'error');
+        return;
+    }
 
     const data = {
         route_id: parseInt(document.getElementById('subRouteId').value),
@@ -1068,8 +1107,9 @@ function deleteSub(id) {
     });
 }
 
-// 定时刷新剩余时间（每分钟）
+// 定时刷新剩余时间（每分钟；恢复备份期间暂停）
 setInterval(() => {
+    if (window.__isRestoringBackup) return;
     const activePage = document.getElementById('pageSubscriptions');
     if (activePage && activePage.classList.contains('active')) {
         renderSubscriptionTables();

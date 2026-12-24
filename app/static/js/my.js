@@ -87,10 +87,21 @@ function closeConfirm() {
     confirmCallback = null;
 }
 
-function calcRemainingTime(expireTime, now) {
+function parseCnDateTime(str) {
+    if (!str) return new Date(NaN);
+    const s = String(str).trim().replace(' ', 'T');
+    if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+    const full = s.length === 16 ? `${s}:00` : s;
+    return new Date(`${full}+08:00`);
+}
+
+function calcRemainingTime(expireTime, now, joinTime) {
     const diff = expireTime - now;
     if (diff <= 0) {
         return { text: '已过期', cssClass: 'time-expired' };
+    }
+    if (joinTime && !isNaN(joinTime.getTime()) && now < joinTime) {
+        return { text: '未开始', cssClass: 'time-safe' };
     }
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
@@ -101,12 +112,14 @@ function calcRemainingTime(expireTime, now) {
 }
 
 function calcRemainingValue(price, expireTime, now, joinTime) {
+    const p = Number(price) || 0;
     const diff = expireTime - now;
-    if (diff <= 0) return 0;
-    const totalDays = (expireTime - joinTime) / (1000 * 60 * 60 * 24);
-    if (totalDays <= 0) return 0;
-    const remainDays = diff / (1000 * 60 * 60 * 24);
-    return Math.round((price / totalDays) * remainDays);
+    if (diff <= 0 || p <= 0) return 0;
+    const totalMs = expireTime - joinTime;
+    if (totalMs <= 0) return 0;
+    if (now <= joinTime) return Math.round(p);
+    const ratio = Math.min(1, diff / totalMs);
+    return Math.round(p * ratio);
 }
 
 const SORT_VALUES = {
@@ -114,10 +127,10 @@ const SORT_VALUES = {
     route: s => s.route_name || '',
     price: s => Number(s.price) || 0,
     remain_time: s => {
-        const t = new Date(s.expire_time).getTime();
+        const t = parseCnDateTime(s.expire_time).getTime();
         return isNaN(t) ? 0 : t;
     },
-    remain_value: s => calcRemainingValue(s.price, new Date(s.expire_time), new Date(), new Date(s.join_time))
+    remain_value: s => calcRemainingValue(s.price, parseCnDateTime(s.expire_time), new Date(), parseCnDateTime(s.join_time))
 };
 
 function getCancelSortKey(sub) {
@@ -179,18 +192,20 @@ async function loadPortalData() {
             portalApi('/api/my/profile'),
             portalApi('/api/my/subscriptions')
         ]);
-        if (!profRes || !subsRes) return;
+        if (!profRes || !subsRes) return false;
+        if (!profRes.ok || !subsRes.ok) {
+            showToast('刷新失败，当前显示的数据可能已过时', 'error');
+            return false;
+        }
 
-        if (profRes.ok) {
-            myProfile = await profRes.json();
-            document.getElementById('portalTgBadge').textContent = myProfile.tg_username;
-        }
-        if (subsRes.ok) {
-            mySubsData = await subsRes.json();
-        }
+        myProfile = await profRes.json();
+        document.getElementById('portalTgBadge').textContent = myProfile.tg_username;
+        mySubsData = await subsRes.json();
         renderPortalTables();
+        return true;
     } catch (e) {
-        showToast('加载订阅记录失败', 'error');
+        showToast('加载订阅记录失败，数据可能已过时', 'error');
+        return false;
     }
 }
 
@@ -202,8 +217,8 @@ function renderPortalTables() {
     const cancelledSubs = [];
 
     mySubsData.forEach(sub => {
-        const exp = new Date(sub.expire_time);
-        const isExpired = exp <= now;
+        const exp = parseCnDateTime(sub.expire_time);
+        const isExpired = isNaN(exp.getTime()) || exp <= now;
         if (sub.status === '正常' && !isExpired) {
             activeSubs.push(sub);
         } else if (showCancelled) {
@@ -256,9 +271,9 @@ function renderRows(tbodyId, list, isActive) {
     tbody.innerHTML = list.map(sub => {
         const joinTimeStr = (sub.join_time || '').replace('T', ' ').slice(0, 16);
         const expireTimeStr = (sub.expire_time || '').replace('T', ' ').slice(0, 16);
-        const expireTime = new Date(sub.expire_time);
-        const joinTime = new Date(sub.join_time);
-        const { text: remainText, cssClass: remainClass } = calcRemainingTime(expireTime, now);
+        const expireTime = parseCnDateTime(sub.expire_time);
+        const joinTime = parseCnDateTime(sub.join_time);
+        const { text: remainText, cssClass: remainClass } = calcRemainingTime(expireTime, now, joinTime);
         const remainValue = calcRemainingValue(sub.price, expireTime, now, joinTime);
 
         let statusBadge;
@@ -309,8 +324,8 @@ document.addEventListener('DOMContentLoaded', () => {
     bindSort('myCancelledTable', cancelledSort);
 
     document.getElementById('btnRefreshMySubs').addEventListener('click', async () => {
-        await loadPortalData();
-        showToast('已刷新最新记录');
+        const ok = await loadPortalData();
+        if (ok) showToast('已刷新最新记录');
     });
 
     const pwdModal = document.getElementById('myPwdModal');

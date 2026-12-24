@@ -1114,29 +1114,34 @@ tfoot td:last-child {
     box-shadow: -1px 0 0 var(--line), -6px 0 12px -6px rgba(16, 24, 40, 0.08);
 }
 
-td.td-config,
-td.td-remark {
-    max-width: 180px;
+td.td-config {
+    max-width: 150px;
 }
 
-.config-cell,
-.remark-cell {
-    max-width: 180px;
+td.td-remark {
+    max-width: 220px;
+    white-space: normal;
+}
+
+.config-cell {
+    max-width: 130px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
 }
 
-.config-cell {
-    max-width: 130px;
-}
-
-.config-cell.expanded,
-.remark-cell.expanded {
+.config-cell.expanded {
     white-space: pre-wrap;
     word-break: break-word;
     overflow: visible;
+    line-height: 1.45;
+}
+
+.remark-cell {
+    max-width: 220px;
+    white-space: pre-wrap;
+    word-break: break-word;
     line-height: 1.45;
 }
 

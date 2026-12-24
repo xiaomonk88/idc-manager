@@ -1,5 +1,6 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Route, Admin, Subscription
@@ -93,8 +94,15 @@ def batch_delete_routes(
             detail=f"以下线路仍有关联订阅，请先删除对应订阅：{', '.join(blocked)}"
         )
 
-    deleted_count = db.query(Route).filter(Route.id.in_(ids)).delete(synchronize_session=False)
-    db.commit()
+    try:
+        deleted_count = db.query(Route).filter(Route.id.in_(ids)).delete(synchronize_session=False)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="存在关联订阅记录（可能刚刚并发新增），请先删除关联订阅后再删除线路"
+        )
     return {"message": f"已批量删除 {deleted_count} 条线路", "deleted_count": deleted_count}
 
 
@@ -117,6 +125,13 @@ def delete_route(
             detail=f"该线路下有 {sub_count} 个订阅，请先删除关联订阅"
         )
 
-    db.delete(route)
-    db.commit()
+    try:
+        db.delete(route)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="该线路下存在关联订阅（可能刚刚并发新增），请先删除关联订阅"
+        )
     return {"message": "线路已删除"}

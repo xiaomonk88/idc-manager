@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import threading
 import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -11,13 +12,22 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 
 from app.auth import create_access_token, get_current_admin
 from app.config import DATABASE_DIR
-from app.database import Base, SessionLocal, engine, get_db, migrate_subscription_columns
-from app.models import Admin, Route, Subscription
+from app.database import (
+    Base,
+    SessionLocal,
+    engine,
+    get_db,
+    migrate_subscription_columns,
+    now_cn_naive,
+    sync_expired_subscriptions,
+)
+from app.models import Admin, CustomerUser, Route, Subscription
 
 router = APIRouter(prefix="/api/backup", tags=["数据备份"])
 
@@ -30,6 +40,16 @@ SQLITE_HEADER = b"SQLite format 3\x00"
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
+REQUIRED_ROUTE_COLUMNS = {
+    "id", "server_name", "carrier", "ip_address",
+    "protocol_type", "network_type", "speed", "location", "vendor_url",
+}
+REQUIRED_SUBSCRIPTION_COLUMNS = {
+    "id", "route_id", "price", "join_time", "billing_cycle",
+    "expire_time", "status", "no_renew", "tg_key",
+}
+
+_restore_lock = threading.Lock()
 os.makedirs(BACKUPS_DIR, exist_ok=True)
 
 
@@ -74,7 +94,7 @@ def _sqlite_backup(src_path: str, dst_path: str):
 
 
 def _validate_sqlite_backup(db_path: str):
-    """校验 SQLite 文件完整性与必需业务表"""
+    """基础校验：SQLite 文件头、完整性与必需业务表"""
     if not os.path.exists(db_path) or os.path.getsize(db_path) < len(SQLITE_HEADER):
         raise HTTPException(status_code=400, detail="无效的备份文件：文件为空或已损坏")
 
@@ -83,7 +103,7 @@ def _validate_sqlite_backup(db_path: str):
     if header != SQLITE_HEADER:
         raise HTTPException(
             status_code=400,
-            detail="文件格式错误：请上传有效的 SQLite 备份文件 (.db / .bak) 或含数据库的 .zip 压缩包"
+            detail="文件格式错误：请上传有效的 SQLite 备份文件 (.db / .bak) 或含单个数据库的 .zip 压缩包"
         )
 
     conn = sqlite3.connect(db_path)
@@ -178,21 +198,35 @@ def _prune_auto_backups(keep_count: int):
         _safe_unlink(old_path)
 
 
+def _unique_backup_path(prefix: str) -> tuple[str, str]:
+    os.makedirs(BACKUPS_DIR, exist_ok=True)
+    stamp = _now_cn().strftime("%Y%m%d_%H%M%S")
+    base_name = f"{prefix}_{stamp}.db"
+    dst_path = os.path.join(BACKUPS_DIR, base_name)
+    idx = 1
+    while os.path.exists(dst_path):
+        base_name = f"{prefix}_{stamp}_{idx}.db"
+        dst_path = os.path.join(BACKUPS_DIR, base_name)
+        idx += 1
+    return base_name, dst_path
+
+
 def create_server_backup(kind: str = "manual") -> dict:
     """在服务器 data/backups/ 目录生成一致性备份快照"""
     if not os.path.exists(DB_FILE):
         raise RuntimeError("数据库文件不存在")
 
-    os.makedirs(BACKUPS_DIR, exist_ok=True)
-    prefix = "auto" if kind == "auto" else "manual"
-    stamp = _now_cn().strftime("%Y%m%d_%H%M%S")
-    base_name = f"{prefix}_pinche_{stamp}.db"
-    dst_path = os.path.join(BACKUPS_DIR, base_name)
-    idx = 1
-    while os.path.exists(dst_path):
-        base_name = f"{prefix}_pinche_{stamp}_{idx}.db"
-        dst_path = os.path.join(BACKUPS_DIR, base_name)
-        idx += 1
+    if kind == "auto":
+        prefix = "auto_pinche"
+        kind_tag = "auto"
+    elif kind == "pre_restore":
+        prefix = "pre_restore"
+        kind_tag = "pre_restore"
+    else:
+        prefix = "manual_pinche"
+        kind_tag = "manual"
+
+    base_name, dst_path = _unique_backup_path(prefix)
 
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp_bk_", suffix=".db", dir=BACKUPS_DIR)
     os.close(fd)
@@ -203,19 +237,135 @@ def create_server_backup(kind: str = "manual") -> dict:
         _safe_unlink(tmp_path)
         raise
 
-    if prefix == "auto":
+    if kind_tag == "auto":
         settings = load_backup_settings()
         _prune_auto_backups(int(settings.get("keep_count", 30) or 0))
 
     routes_cnt, subs_cnt = _inspect_db_counts(dst_path)
     return {
         "filename": base_name,
-        "kind": prefix,
+        "kind": kind_tag,
         "size_bytes": os.path.getsize(dst_path),
         "created_at": _fmt_mtime(dst_path),
         "routes_count": routes_cnt,
         "subscriptions_count": subs_cnt,
     }
+
+
+def _stage_and_verify_restore(
+    src_db_path: str,
+    keep_admin: bool,
+    saved_username: str,
+    saved_password_hash: str,
+) -> tuple[str, dict]:
+    """
+    在独立临时库中完成完整校验、结构迁移、管理员处理与 ORM 读写探活。
+    若任意步骤失败，直接抛错且绝对不触碰当前线上数据库。
+    """
+    _validate_sqlite_backup(src_db_path)
+
+    fd, staged_path = tempfile.mkstemp(prefix="pinche_stage_", suffix=".db")
+    os.close(fd)
+    staged_engine = None
+
+    try:
+        _sqlite_backup(src_db_path, staged_path)
+
+        staged_engine = create_engine(
+            f"sqlite:///{staged_path}",
+            connect_args={"check_same_thread": False},
+        )
+
+        @event.listens_for(staged_engine, "connect")
+        def _set_fk(dbapi_conn, _rec):
+            cur = dbapi_conn.cursor()
+            try:
+                cur.execute("PRAGMA foreign_keys=ON")
+            finally:
+                cur.close()
+
+        # 1. 建表并执行兼容迁移
+        Base.metadata.create_all(bind=staged_engine)
+        migrate_subscription_columns(target_engine=staged_engine)
+
+        # 2. 校验 routes 与 subscriptions 必需列是否完整，并校验外键关联
+        with staged_engine.connect() as conn:
+            route_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(routes)")).fetchall()}
+            sub_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(subscriptions)")).fetchall()}
+
+            missing_route = sorted(REQUIRED_ROUTE_COLUMNS - route_cols)
+            missing_sub = sorted(REQUIRED_SUBSCRIPTION_COLUMNS - sub_cols)
+            if missing_route or missing_sub:
+                parts = []
+                if missing_route:
+                    parts.append(f"routes 缺少 {', '.join(missing_route)}")
+                if missing_sub:
+                    parts.append(f"subscriptions 缺少 {', '.join(missing_sub)}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"备份文件结构不兼容（{'；'.join(parts)}），恢复已中止，当前数据未受影响",
+                )
+
+            fk_errors = conn.execute(text("PRAGMA foreign_key_check")).fetchall()
+            if fk_errors:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"备份文件存在 {len(fk_errors)} 条孤立外键异常记录，恢复已中止，当前数据未受影响",
+                )
+
+        # 3. 在临时库中执行管理员保留与 ORM 业务读写探活
+        StagedSession = sessionmaker(autocommit=False, autoflush=False, bind=staged_engine)
+        db = StagedSession()
+        try:
+            target_admin = db.query(Admin).first()
+            if keep_admin:
+                if target_admin:
+                    target_admin.username = saved_username
+                    target_admin.password_hash = saved_password_hash
+                else:
+                    target_admin = Admin(username=saved_username, password_hash=saved_password_hash)
+                    db.add(target_admin)
+                db.flush()
+                if target_admin.id:
+                    db.query(Admin).filter(Admin.id != target_admin.id).delete()
+                db.commit()
+                active_username = saved_username
+            else:
+                if not target_admin:
+                    target_admin = Admin(username=saved_username, password_hash=saved_password_hash)
+                    db.add(target_admin)
+                    db.commit()
+                active_username = target_admin.username
+
+            # 全量 ORM 读取探活，确保所有列可反序列化无 OperationalError
+            routes_all = db.query(Route).all()
+            subs_all = db.query(Subscription).all()
+            _ = db.query(CustomerUser).all()
+            routes_count = len(routes_all)
+            subscriptions_count = len(subs_all)
+        finally:
+            db.close()
+
+        staged_engine.dispose()
+        staged_engine = None
+        return staged_path, {
+            "active_username": active_username,
+            "routes_count": routes_count,
+            "subscriptions_count": subscriptions_count,
+        }
+    except HTTPException:
+        if staged_engine:
+            staged_engine.dispose()
+        _safe_unlink(staged_path)
+        raise
+    except Exception as exc:
+        if staged_engine:
+            staged_engine.dispose()
+        _safe_unlink(staged_path)
+        raise HTTPException(
+            status_code=400,
+            detail=f"备份文件校验或迁移失败，恢复已中止（当前数据未受影响）：{exc}",
+        )
 
 
 def _perform_db_restore(
@@ -224,60 +374,68 @@ def _perform_db_restore(
     saved_username: str,
     saved_password_hash: str,
 ) -> dict:
-    """通用原子恢复逻辑（供上传恢复与服务器备份列表一键恢复共用）"""
-    _validate_sqlite_backup(src_db_path)
+    """
+    事务化安全恢复：
+    1) 独立临时库完成校验/迁移/管理员处理/ORM 探活；
+    2) 加锁生成唯一恢复前快照；
+    3) 切换主库，失败时自动回退到恢复前快照。
+    """
+    staged_path, meta = _stage_and_verify_restore(
+        src_db_path=src_db_path,
+        keep_admin=keep_admin,
+        saved_username=saved_username,
+        saved_password_hash=saved_password_hash,
+    )
 
-    # 释放当前连接池并在覆盖前自动备份现有数据库到 pinche.db.bak
-    engine.dispose()
-    if os.path.exists(DB_FILE):
-        _sqlite_backup(DB_FILE, BAK_FILE)
-
-    # 使用 SQLite 在线备份 API 原子写入目标数据库
-    _sqlite_backup(src_db_path, DB_FILE)
-
-    # 确保全部表与新版字段齐全
-    Base.metadata.create_all(bind=engine)
-    migrate_subscription_columns()
-
-    db = SessionLocal()
+    pre_restore_snapshot = None
     try:
-        target_admin = db.query(Admin).first()
-        if keep_admin:
-            if target_admin:
-                target_admin.username = saved_username
-                target_admin.password_hash = saved_password_hash
-            else:
-                target_admin = Admin(username=saved_username, password_hash=saved_password_hash)
-                db.add(target_admin)
-            if target_admin.id:
-                db.query(Admin).filter(Admin.id != target_admin.id).delete()
-            db.commit()
-            active_username = saved_username
-        else:
-            if not target_admin:
-                target_admin = Admin(username=saved_username, password_hash=saved_password_hash)
-                db.add(target_admin)
-                db.commit()
-            active_username = target_admin.username
+        with _restore_lock:
+            engine.dispose()
 
-        routes_count = db.query(Route).count()
-        subscriptions_count = db.query(Subscription).count()
-        new_token = create_access_token(data={"sub": active_username})
+            # 为当前线上库保留带唯一时间戳的恢复前快照（绝不覆盖历史回退副本）
+            if os.path.exists(DB_FILE):
+                snap_info = create_server_backup("pre_restore")
+                pre_restore_snapshot = os.path.join(BACKUPS_DIR, snap_info["filename"])
+                _sqlite_backup(pre_restore_snapshot, BAK_FILE)
+
+            try:
+                _sqlite_backup(staged_path, DB_FILE)
+            except Exception as swap_exc:
+                # 切换写入失败时立即从唯一恢复前快照回滚
+                if pre_restore_snapshot and os.path.exists(pre_restore_snapshot):
+                    try:
+                        _sqlite_backup(pre_restore_snapshot, DB_FILE)
+                    except Exception:
+                        pass
+                raise HTTPException(status_code=500, detail=f"切换数据库失败并已回滚: {swap_exc}")
+            finally:
+                engine.dispose()
+
+        new_token = create_access_token(data={"sub": meta["active_username"], "role": "admin"})
+        return {
+            "message": f"数据恢复成功：共恢复 {meta['routes_count']} 条线路、{meta['subscriptions_count']} 条订阅记录",
+            "routes_count": meta["routes_count"],
+            "subscriptions_count": meta["subscriptions_count"],
+            "pre_restore_backup": os.path.basename(pre_restore_snapshot) if pre_restore_snapshot else None,
+            "access_token": new_token,
+        }
     finally:
-        db.close()
-
-    return {
-        "message": f"数据恢复成功：共恢复 {routes_count} 条线路、{subscriptions_count} 条订阅记录",
-        "routes_count": routes_count,
-        "subscriptions_count": subscriptions_count,
-        "access_token": new_token,
-    }
+        _safe_unlink(staged_path)
 
 
 async def backup_scheduler_loop():
-    """后台每日定时备份轮询协程（按北京时间 UTC+8 判断）"""
+    """后台协程：定期执行原子到期同步与北京时间每日定时备份"""
     while True:
         try:
+            # 1. 后台原子同步已到期订阅（条件更新，绝不误取消已续费记录）
+            if os.path.exists(DB_FILE):
+                db = SessionLocal()
+                try:
+                    sync_expired_subscriptions(db)
+                finally:
+                    db.close()
+
+            # 2. 按北京时间判断每日定时备份
             settings = load_backup_settings()
             if settings.get("enabled") and os.path.exists(DB_FILE):
                 daily_time = str(settings.get("daily_time") or "03:00")
@@ -299,7 +457,7 @@ async def backup_scheduler_loop():
         except asyncio.CancelledError:
             break
         except Exception as exc:
-            print(f"[自动备份] 执行异常: {exc}")
+            print(f"[后台任务] 执行异常: {exc}")
 
         await asyncio.sleep(15)
 
@@ -309,10 +467,15 @@ def get_backup_info(
     admin: Admin = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    """获取当前数据库统计信息、自动备份配置与最近备份状态"""
+    """获取当前数据库统计信息、自动备份配置与最近备份状态（纯只读且统计口径统一）"""
+    now_cn = now_cn_naive()
     routes_count = db.query(Route).count()
     subscriptions_count = db.query(Subscription).count()
-    active_count = db.query(Subscription).filter(Subscription.status == "正常").count()
+    active_count = (
+        db.query(Subscription)
+        .filter(Subscription.status == "正常", Subscription.expire_time > now_cn)
+        .count()
+    )
     cancelled_count = subscriptions_count - active_count
 
     db_size_bytes = os.path.getsize(DB_FILE) if os.path.exists(DB_FILE) else 0
@@ -364,12 +527,10 @@ def update_backup_schedule(
 
     if payload.enabled:
         if daily_time <= current_hhmm and (not prev_enabled or daily_time != prev_time):
-            # 若设定的今日时间点已过，从明天该时间点开始执行，避免保存瞬间意外触发
             settings["skip_date"] = today
         elif daily_time > current_hhmm:
             settings["skip_date"] = None
             if daily_time != prev_time and settings.get("last_auto_backup_date") == today:
-                # 若将时间调整到了今天稍晚的时刻，允许在今天新设定的时刻再次执行
                 settings["last_auto_backup_date"] = None
     else:
         settings["skip_date"] = None
@@ -402,10 +563,16 @@ def list_backup_files(admin: Admin = Depends(get_current_admin)):
             continue
         mtime = os.path.getmtime(full_path)
         routes_cnt, subs_cnt = _inspect_db_counts(full_path)
+        if name.startswith("auto_"):
+            kind = "auto"
+        elif name.startswith("pre_restore_"):
+            kind = "pre_restore"
+        else:
+            kind = "manual"
         items.append({
             "_mtime": mtime,
             "filename": name,
-            "kind": "auto" if name.startswith("auto_") else "manual",
+            "kind": kind,
             "size_bytes": os.path.getsize(full_path),
             "created_at": datetime.fromtimestamp(mtime, tz=CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
             "routes_count": routes_cnt,
@@ -501,7 +668,7 @@ async def restore_backup(
     keep_admin: bool = Form(True),
     admin: Admin = Depends(get_current_admin),
 ):
-    """上传本地备份文件 (.db / .bak / .sqlite / .zip) 并恢复数据"""
+    """上传本地备份文件 (.db / .bak / .sqlite / .zip) 并安全恢复数据"""
     saved_username = admin.username
     saved_password_hash = admin.password_hash
 
@@ -521,17 +688,37 @@ async def restore_backup(
 
         if zipfile.is_zipfile(tmp_upload_path):
             with zipfile.ZipFile(tmp_upload_path, "r") as zf:
-                candidate = None
+                candidates = []
                 for member in zf.infolist():
                     if member.is_dir() or member.file_size < len(SQLITE_HEADER):
                         continue
                     with zf.open(member, "r") as mf:
                         if mf.read(len(SQLITE_HEADER)) == SQLITE_HEADER:
-                            candidate = member
-                            break
-                if not candidate:
+                            candidates.append(member)
+
+                if not candidates:
                     raise HTTPException(status_code=400, detail="ZIP 压缩包中未找到有效的 SQLite 数据库文件")
 
+                if len(candidates) > 1:
+                    summaries = []
+                    for member in candidates:
+                        fd_c, tmp_c = tempfile.mkstemp(prefix="pinche_cand_", suffix=".db")
+                        try:
+                            with os.fdopen(fd_c, "wb") as out_f, zf.open(member, "r") as in_f:
+                                out_f.write(in_f.read())
+                            r_cnt, s_cnt = _inspect_db_counts(tmp_c)
+                            if r_cnt is not None and s_cnt is not None:
+                                summaries.append(f"{member.filename}（{r_cnt}条线路/{s_cnt}条订阅）")
+                            else:
+                                summaries.append(member.filename)
+                        finally:
+                            _safe_unlink(tmp_c)
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"ZIP 压缩包内包含 {len(candidates)} 份数据库文件：{'、'.join(summaries)}。为避免误选旧库，请解压后单独上传需要恢复的 .db 文件",
+                    )
+
+                candidate = candidates[0]
                 fd_db, tmp_db_path = tempfile.mkstemp(prefix="pinche_extracted_", suffix=".db")
                 with os.fdopen(fd_db, "wb") as out_f, zf.open(candidate, "r") as in_f:
                     out_f.write(in_f.read())

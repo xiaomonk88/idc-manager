@@ -145,7 +145,18 @@ case "\${1:-help}" in
   update)
     echo "[INFO] 正在更新 ${cli_name} (目录: \${INSTALL_DIR})..."
     if [ -f "\${INSTALL_DIR}/data/pinche.db" ]; then
-      cp "\${INSTALL_DIR}/data/pinche.db" "\${INSTALL_DIR}/data/pinche.db.bak"
+      mkdir -p "\${INSTALL_DIR}/data/backups"
+      snap_name="pre_update_\$(date +%Y%m%d_%H%M%S).db"
+      if docker compose exec -T "${cli_name}" python -c "import sqlite3; s=sqlite3.connect('/app/data/pinche.db'); d=sqlite3.connect('/app/data/backups/\${snap_name}'); s.backup(d); d.close(); s.close()" 2>/dev/null; then
+        cp "\${INSTALL_DIR}/data/backups/\${snap_name}" "\${INSTALL_DIR}/data/pinche.db.bak"
+      elif command -v python3 >/dev/null 2>&1; then
+        python3 -c "import sqlite3; s=sqlite3.connect('\${INSTALL_DIR}/data/pinche.db'); d=sqlite3.connect('\${INSTALL_DIR}/data/backups/\${snap_name}'); s.backup(d); d.close(); s.close()"
+        cp "\${INSTALL_DIR}/data/backups/\${snap_name}" "\${INSTALL_DIR}/data/pinche.db.bak"
+      else
+        cp "\${INSTALL_DIR}/data/pinche.db" "\${INSTALL_DIR}/data/backups/\${snap_name}"
+        cp "\${INSTALL_DIR}/data/pinche.db" "\${INSTALL_DIR}/data/pinche.db.bak"
+      fi
+      echo "[OK] 已生成升级前快照: \${INSTALL_DIR}/data/backups/\${snap_name}"
     fi
     if docker compose pull; then
       docker compose up -d --remove-orphans
@@ -190,9 +201,59 @@ EOF
   $SUDO chmod +x "${cli_path}"
 }
 
+extract_compose_host_port() {
+  local compose_dir="$1"
+  local compose_file="${compose_dir}/docker-compose.yml"
+  local detected=""
+
+  if [ -f "${compose_file}" ]; then
+    # 优先通过 docker compose config 读取展开后的完整端口映射（兼容环境变量、主机 IP 与长语法）
+    local rendered=""
+    rendered="$(cd "${compose_dir}" && $SUDO docker compose config 2>/dev/null || true)"
+    if [ -n "${rendered}" ]; then
+      detected="$(printf '%s\n' "${rendered}" | grep -oE 'published:[[:space:]]*"?[0-9]{1,5}"?' | grep -oE '[0-9]{1,5}' | head -n 1 || true)"
+      if [ -z "${detected}" ]; then
+        detected="$(printf '%s\n' "${rendered}" | grep -oE '(^|[^0-9])[0-9]{1,5}:8000' | grep -oE '[0-9]{1,5}:8000' | cut -d: -f1 | head -n 1 || true)"
+      fi
+    fi
+
+    # 回退：直接从 docker-compose.yml 提取非贪婪完整端口，避免 .* 截断成末位数字
+    if [ -z "${detected}" ]; then
+      detected="$(grep -oE '(^|[^0-9])[0-9]{1,5}:8000' "${compose_file}" | grep -oE '[0-9]{1,5}:8000' | cut -d: -f1 | head -n 1 || true)"
+    fi
+  fi
+
+  if [ -n "${detected}" ] && is_valid_port "${detected}"; then
+    echo "${detected}"
+  fi
+}
+
+backup_db_online() {
+  local install_dir="$1"
+  local db_file="${install_dir}/data/pinche.db"
+  [ -f "${db_file}" ] || return 0
+
+  $SUDO mkdir -p "${install_dir}/data/backups"
+  local bak_name="pre_upgrade_$(date +%Y%m%d_%H%M%S).db"
+  local bak_path="${install_dir}/data/backups/${bak_name}"
+
+  # 优先在运行中容器或宿主机 python3 内使用 SQLite 在线备份 API，避免热复制半写状态
+  local running_cid=""
+  running_cid="$(cd "${install_dir}" && $SUDO docker compose ps -q 2>/dev/null | head -n 1 || true)"
+  if [ -n "${running_cid}" ] && $SUDO docker exec "${running_cid}" python -c "import sqlite3; s=sqlite3.connect('/app/data/pinche.db'); d=sqlite3.connect('/app/data/backups/${bak_name}'); s.backup(d); d.close(); s.close()" 2>/dev/null; then
+    $SUDO cp "${bak_path}" "${install_dir}/data/pinche.db.bak"
+  elif command -v python3 >/dev/null 2>&1 && $SUDO python3 -c "import sqlite3; s=sqlite3.connect('${db_file}'); d=sqlite3.connect('${bak_path}'); s.backup(d); d.close(); s.close()" 2>/dev/null; then
+    $SUDO cp "${bak_path}" "${install_dir}/data/pinche.db.bak"
+  else
+    $SUDO cp "${db_file}" "${bak_path}"
+    $SUDO cp "${db_file}" "${install_dir}/data/pinche.db.bak"
+  fi
+  ok "已生成唯一升级前快照: ${bak_path}"
+}
+
 main() {
   echo -e "${CYAN}================================================${NC}"
-  echo -e "${CYAN}     Pinche / IDC 管理面板 交互式安装/升级脚本  ${NC}"
+  echo -e "${CYAN}        信息管理系统 交互式安装 / 升级脚本      ${NC}"
   echo -e "${CYAN}================================================${NC}"
 
   ensure_docker
@@ -220,15 +281,10 @@ main() {
 
   if [ "${MODE}" = "upgrade" ]; then
     $SUDO mkdir -p "${INSTALL_DIR}/data"
-    if [ -f "${INSTALL_DIR}/data/pinche.db" ]; then
-      BAK_NAME="pinche.db.bak_$(date +%Y%m%d_%H%M%S)"
-      $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/${BAK_NAME}"
-      $SUDO cp "${INSTALL_DIR}/data/pinche.db" "${INSTALL_DIR}/data/pinche.db.bak"
-      ok "已自动备份现有数据库: ${INSTALL_DIR}/data/${BAK_NAME}"
-    fi
+    backup_db_online "${INSTALL_DIR}"
 
     if [ -f "${INSTALL_DIR}/docker-compose.yml" ]; then
-      OLD_PORT="$(sed -nE 's/.*["'\'']?([0-9]+):8000["'\'']?.*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
+      OLD_PORT="$(extract_compose_host_port "${INSTALL_DIR}")"
       OLD_SECRET="$(sed -nE 's/.*SECRET_KEY=([^"'\''[:space:]]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
       OLD_CONTAINER="$(sed -nE 's/^[[:space:]]*container_name:[[:space:]]*([^"'\''[:space:]#]+).*/\1/p' "${INSTALL_DIR}/docker-compose.yml" | head -n 1 || true)"
       case "${OLD_SECRET}" in *\$\{*) OLD_SECRET="" ;; esac
@@ -247,7 +303,11 @@ main() {
     fi
 
     CONTAINER_NAME="${CONTAINER_NAME:-${OLD_CONTAINER:-${DIR_SLUG}}}"
-    PORT="${PORT:-${OLD_PORT:-8157}}"
+    PORT="${PORT:-${OLD_PORT:-}}"
+    if ! is_valid_port "${PORT}"; then
+      err "无法可靠推断原实例端口，已中止升级并保留原服务继续运行。请显式设置 PORT 后重试（如 PORT=8157）。"
+      exit 1
+    fi
     ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
     ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
     SECRET_KEY="${SECRET_KEY:-${OLD_SECRET:-$(random_str 32)}}"
@@ -384,7 +444,7 @@ EOF
   SERVER_IP="$(curl -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo '127.0.0.1')"
 
   echo ""
-  ok "信息管理系统 (v1.08) 部署完成！"
+  ok "信息管理系统 (v1.09) 部署完成！"
   echo -e "------------------------------------------------"
   echo -e " 实例容器: ${CYAN}${CONTAINER_NAME}${NC}"
   echo -e " 数据目录: ${INSTALL_DIR}/data"

@@ -25,9 +25,11 @@ function updateScheduleStatusBadge(enabled, dailyTime) {
 }
 
 async function loadBackupInfo() {
+    let infoOk = false;
     try {
         const res = await apiRequest('/api/backup/info');
         if (res && res.ok) {
+            infoOk = true;
             const data = await res.json();
 
             document.getElementById('bkRoutesCount').textContent = `${data.routes_count} 条`;
@@ -39,7 +41,7 @@ async function loadBackupInfo() {
             const notice = document.getElementById('preRestoreNotice');
             if (data.has_pre_restore_bak && data.pre_restore_bak_time) {
                 notice.innerHTML =
-                    `提示：恢复操作会覆盖当前数据，并在覆盖前自动备份至 <code>data/pinche.db.bak</code>（最近自动备份时间：${esc(data.pre_restore_bak_time)}）。`;
+                    `提示：恢复前会自动在服务器保留唯一时间戳快照及 <code>data/pinche.db.bak</code>（最近备份：${esc(data.pre_restore_bak_time)}）。`;
             }
 
             if (data.schedule) {
@@ -57,22 +59,30 @@ async function loadBackupInfo() {
                     sch.last_auto_backup_time || '暂无记录';
                 updateScheduleStatusBadge(Boolean(sch.enabled), sch.daily_time);
             }
+        } else {
+            showToast('获取数据库概览失败，当前数据可能已过时', 'error');
         }
     } catch (e) {
-        showToast('获取数据库概览失败', 'error');
+        showToast('获取数据库概览失败，当前数据可能已过时', 'error');
     }
 
-    await loadBackupFiles();
+    const filesOk = await loadBackupFiles();
+    return infoOk && filesOk;
 }
 
 async function loadBackupFiles() {
     try {
         const res = await apiRequest('/api/backup/files');
-        if (!res || !res.ok) return;
+        if (!res || !res.ok) {
+            showToast('获取备份文件列表失败，当前列表可能已过时', 'error');
+            return false;
+        }
         backupFilesData = await res.json();
         renderBackupFilesTable();
+        return true;
     } catch (e) {
-        showToast('获取备份文件列表失败', 'error');
+        showToast('获取备份文件列表失败，当前列表可能已过时', 'error');
+        return false;
     }
 }
 
@@ -113,10 +123,14 @@ function renderBackupFilesTable() {
 
     tbody.innerHTML = pageItems.map((item, localIdx) => {
         const globalIdx = startIdx + localIdx;
-        const isAuto = item.kind === 'auto';
-        const kindBadge = isAuto
-            ? '<span class="backup-kind-badge auto">自动备份</span>'
-            : '<span class="backup-kind-badge manual">手动备份</span>';
+        let kindBadge;
+        if (item.kind === 'auto') {
+            kindBadge = '<span class="backup-kind-badge auto">自动备份</span>';
+        } else if (item.kind === 'pre_restore') {
+            kindBadge = '<span class="backup-kind-badge manual">恢复前快照</span>';
+        } else {
+            kindBadge = '<span class="backup-kind-badge manual">手动备份</span>';
+        }
 
         const contentSummary = (item.routes_count !== null && item.subscriptions_count !== null)
             ? `${item.routes_count} 条线路 / ${item.subscriptions_count} 条订阅`
@@ -266,9 +280,24 @@ document.getElementById('btnSaveSchedule').addEventListener('click', () => {
 
 // 刷新备份列表按钮
 document.getElementById('btnRefreshBackupList').addEventListener('click', async () => {
-    await loadBackupInfo();
-    showToast('备份列表已刷新');
+    const ok = await loadBackupInfo();
+    if (ok) showToast('备份列表已刷新');
 });
+
+// 恢复完成后彻底清理旧页面内存状态并整页重载，杜绝旧缓存同 ID 误操作新库
+function finalizeRestoreReload(data) {
+    if (data && data.access_token) {
+        localStorage.setItem('token', data.access_token);
+    }
+    if (typeof selectedRouteIds !== 'undefined') selectedRouteIds.clear();
+    if (typeof selectedActiveSubIds !== 'undefined') selectedActiveSubIds.clear();
+    if (typeof selectedCancelledSubIds !== 'undefined') selectedCancelledSubIds.clear();
+    if (typeof sidebarSelectedRouteIds !== 'undefined') sidebarSelectedRouteIds.clear();
+    showToast((data && data.message ? data.message : '数据恢复成功') + '，正在刷新页面...');
+    setTimeout(() => {
+        window.location.reload();
+    }, 500);
+}
 
 // 从备份列表一键恢复（带弹框确认）
 function restoreServerBackupFile(idx) {
@@ -284,33 +313,26 @@ function restoreServerBackupFile(idx) {
         '确认一键恢复数据',
         `确定要用备份「${item.filename}」（${item.created_at}）覆盖恢复当前数据吗？${extraTip}`,
         async () => {
+            window.__isRestoringBackup = true;
             try {
                 const res = await apiRequest(`/api/backup/files/${encodeURIComponent(item.filename)}/restore`, {
                     method: 'POST',
                     body: JSON.stringify({ keep_admin: keepAdmin })
                 });
-                if (!res) return;
+                if (!res) {
+                    window.__isRestoringBackup = false;
+                    return;
+                }
                 const data = await res.json();
                 if (!res.ok) {
+                    window.__isRestoringBackup = false;
                     showToast(data.detail || '一键恢复失败', 'error');
                     return;
                 }
 
-                if (data.access_token) {
-                    localStorage.setItem('token', data.access_token);
-                }
-
-                showToast(data.message || '一键恢复成功');
-                await loadUserInfo();
-                await loadBackupInfo();
-                await loadRoutes();
-                if (typeof loadCustomerUsers === 'function') {
-                    await loadCustomerUsers();
-                }
-                if (typeof loadSubscriptions === 'function') {
-                    await loadSubscriptions();
-                }
+                finalizeRestoreReload(data);
             } catch (e) {
+                window.__isRestoringBackup = false;
                 showToast('恢复数据失败，请稍后重试', 'error');
             }
         }
@@ -500,6 +522,7 @@ restoreBtn.addEventListener('click', () => {
         `确定要用「${selectedBackupFile.name}」覆盖当前数据吗？${extraTip}`,
         async () => {
             restoreBtn.disabled = true;
+            window.__isRestoringBackup = true;
             try {
                 const token = getToken();
                 if (!token) {
@@ -527,29 +550,17 @@ restoreBtn.addEventListener('click', () => {
 
                 const data = await res.json();
                 if (!res.ok) {
+                    window.__isRestoringBackup = false;
                     showToast(data.detail || '恢复备份失败', 'error');
                     restoreBtn.disabled = false;
                     return;
                 }
 
-                if (data.access_token) {
-                    localStorage.setItem('token', data.access_token);
-                }
-
-                showToast(data.message || '数据恢复成功');
                 fileInput.value = '';
                 setSelectedBackupFile(null);
-
-                await loadUserInfo();
-                await loadBackupInfo();
-                await loadRoutes();
-                if (typeof loadCustomerUsers === 'function') {
-                    await loadCustomerUsers();
-                }
-                if (typeof loadSubscriptions === 'function') {
-                    await loadSubscriptions();
-                }
+                finalizeRestoreReload(data);
             } catch (e) {
+                window.__isRestoringBackup = false;
                 showToast('上传恢复失败，请检查文件或网络', 'error');
                 restoreBtn.disabled = false;
             }

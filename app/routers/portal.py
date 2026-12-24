@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta, timezone
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
@@ -6,10 +5,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import (
     get_current_customer,
     hash_password,
-    normalize_tg_key,
     verify_password,
 )
-from app.database import get_db
+from app.database import get_db, now_cn_naive
 from app.models import CustomerUser, Subscription
 from app.schemas import (
     ChangePasswordRequest,
@@ -17,13 +15,12 @@ from app.schemas import (
     PortalSubscriptionItem,
 )
 
-router = APIRouter(prefix="/api/my", tags=["车友个人端"])
-CN_TZ = timezone(timedelta(hours=8))
+router = APIRouter(prefix="/api/my", tags=["用户个人端"])
 
 
 @router.get("/profile", response_model=PortalProfileResponse)
 def get_my_profile(user: CustomerUser = Depends(get_current_customer)):
-    """获取当前登录车友的基础信息与已取消记录可见权限"""
+    """获取当前登录用户的基础信息与已取消记录可见权限"""
     return PortalProfileResponse(
         id=user.id,
         tg_key=user.tg_key,
@@ -37,48 +34,42 @@ def list_my_subscriptions(
     user: CustomerUser = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    """获取当前车友名下的订阅记录（严格脱敏，且按 show_cancelled 控制是否返回已取消记录）"""
-    now_cn = datetime.now(CN_TZ).replace(tzinfo=None)
-    all_subs = (
+    """
+    获取当前用户名下的订阅记录：
+    - 纯只读查询（绝不在 GET 中写库，避免与并发续费竞争）
+    - 通过 tg_key 索引在数据库层直接过滤，避免全表加载
+    - 统一按北京时间（UTC+8）计算有效状态
+    """
+    now_cn = now_cn_naive()
+    matched: List[Subscription] = (
         db.query(Subscription)
         .options(joinedload(Subscription.route))
-        .filter(Subscription.tg_username.isnot(None))
+        .filter(Subscription.tg_key == user.tg_key)
         .order_by(Subscription.id.desc())
         .all()
     )
 
-    matched: List[Subscription] = [
-        s for s in all_subs if normalize_tg_key(s.tg_username) == user.tg_key
-    ]
-
-    # 自动同步已到期的正常订阅状态
-    dirty = False
+    active_list = []
+    cancelled_list = []
     for s in matched:
-        if s.status == "正常" and s.expire_time and s.expire_time <= now_cn:
-            s.status = "已取消"
-            s.cancelled_at = datetime.utcnow()
-            dirty = True
-    if dirty:
-        db.commit()
-
-    # 若管理员未开启「查看已取消记录」，接口层严格只返回正常订阅
-    active_list = [s for s in matched if s.status == "正常"]
-    cancelled_list = [s for s in matched if s.status != "正常"] if user.show_cancelled else []
+        is_effective_active = s.status == "正常" and (not s.expire_time or s.expire_time > now_cn)
+        if is_effective_active:
+            active_list.append((s, "正常"))
+        elif user.show_cancelled:
+            cancelled_list.append((s, "已取消"))
 
     # 为该用户单独重新生成连续新 ID（1..N，最早为 1、最新为 N），不暴露全局数据库 ID
     seq_map = {}
     total_active = len(active_list)
-    for idx, s in enumerate(active_list):
+    for idx, (s, _) in enumerate(active_list):
         seq_map[s.id] = total_active - idx
 
     total_cancelled = len(cancelled_list)
-    for idx, s in enumerate(cancelled_list):
+    for idx, (s, _) in enumerate(cancelled_list):
         seq_map[s.id] = total_cancelled - idx
 
-    visible_subs = active_list + cancelled_list
-
     result: List[PortalSubscriptionItem] = []
-    for s in visible_subs:
+    for s, eff_status in active_list + cancelled_list:
         route_label = (
             f"{s.route.server_name} - {s.route.carrier}" if s.route else "未知线路"
         )
@@ -96,7 +87,7 @@ def list_my_subscriptions(
                 billing_cycle=s.billing_cycle,
                 expire_time=s.expire_time,
                 payment_method=s.payment_method,
-                status=s.status,
+                status=eff_status,
                 no_renew=bool(s.no_renew),
                 cancelled_at=s.cancelled_at,
             )
@@ -110,7 +101,7 @@ def change_my_password(
     user: CustomerUser = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    """车友自助修改密码（同步更新 password_plain 以便管理员后台仍可查看最新密码）"""
+    """用户自助修改密码（同步更新 password_plain 以便管理员后台仍可查看最新密码）"""
     if not verify_password(req.old_password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
